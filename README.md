@@ -13,8 +13,8 @@ data.
 
 ## Game data
 
-Buy [Pinball Fantasies Deluxe on GOG](https://www.gog.com/en/game/pinball_fantasies).
-Install it on a PC, or unpack the installer with `innoextract`. Then do one of
+Buy the [Pinball Gold Pack on GOG](https://www.gog.com/en/game/pinball_gold_pack).
+It includes Pinball Fantasies Deluxe. Install that on a PC, or unpack the installer with `innoextract`. Then do one of
 these:
 
 - Copy `game.gog` to the folder `/pinball` on the SD card.

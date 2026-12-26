@@ -25,11 +25,11 @@ own menu, and the mouse.
 - Four tables, 10 minutes each of random flippers: no unknown DOS, sound or
   launcher call, no stop. 90 s of each with address and undefined-behaviour
   sanitizers: clean.
-- Emulated instructions a frame at 60 Hz: 5,300 to 5,900 on average over 5
-  minutes, 32,917 in the worst frame seen in any run. At 350 lines and 70 Hz:
+- Emulated instructions a frame at 60 Hz: 5,100 to 5,900 on average over
+  those 10 minutes, 31,970 in the worst frame. At 350 lines and 70 Hz:
   5,800 to 7,000.
 - Host instructions a frame (x86, callgrind): machine 591,000, scrolling view
-  523,000, whole table 993,000, sound 80,000 or less.
+  523,000, whole table 993,000, sound 85,000.
 - Input: a flipper key moves the flipper in the next emulated frame, and it is
   fully up 5 frames after the key.
 - Music: our player and Encore's gave the same song position in 12,000 of
