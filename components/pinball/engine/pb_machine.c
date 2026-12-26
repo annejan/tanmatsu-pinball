@@ -1,0 +1,674 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// What a table asks of DOS, of the launcher and of the sound driver was read
+// in the machine layers of pbf-table (Jeroen Domburg) and of Pinball
+// Fantasies: Encore! (Pedro Catalão, tools/oracle).
+
+#include "pb_machine.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "cpu.h"
+#include "cpu_addr_space.h"
+#include "pb_music.h"
+#include "pb_vga.h"
+
+#define PSP        0x0800u  // the program's prefix; the program follows it
+#define BASE       (PSP + 0x10)
+#define STUBS      0xF000u  // interrupt n is answered at STUBS:(n * 4)
+#define RETURN_SEG 0xF800u  // a callback returns to here
+#define IRET       0xCF
+#define NOP        0x90
+
+uint8_t* pb_ram;
+int      pb_loop_budget = 12000;
+int      pb_loop_rounds = 8;
+
+typedef struct {
+    uint16_t line, seg, off;
+    bool     on;
+} callback_t;
+
+#define MAX_LINES 4
+#define MAX_KEYS  64
+
+static struct {
+    uint32_t*    vram;
+    pb_start_t   s;
+    bool         running, answered;
+    int          rounds;    // of the program's loop since the last interrupt
+    uint16_t     next_free;
+    callback_t   blank, lines[MAX_LINES], jingle;
+    uint8_t      keys[MAX_KEYS];
+    int          key_count;
+    uint8_t      key_port, last_key;
+    uint8_t      highs[64];
+    uint32_t     highs_at;  // where the program has them, or 0
+    int          file;      // what the open file is
+    uint32_t     file_at;
+    pb_options_t options;
+} m;
+static pb_host_t   host;
+static pb_counts_t counts;
+
+enum { FILE_NONE, FILE_SOUND, FILE_HIGHS_READ, FILE_HIGHS_WRITE };
+#define HANDLE 5
+
+void exec86_abort(void);
+
+static void __attribute__((format(printf, 1, 2))) say(const char* format, ...) {
+    if (host.log == NULL) {
+        return;
+    }
+    char    line[160];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    host.log(line);
+}
+
+static void lock(void) {
+    if (host.lock) {
+        host.lock();
+    }
+}
+
+static void unlock(void) {
+    if (host.unlock) {
+        host.unlock();
+    }
+}
+
+static uint32_t linear(uint16_t seg, uint16_t off) {
+    return ((uint32_t)seg << 4) + off;
+}
+
+static void unknown(const char* what) {
+    if (counts.unknown++ < 20) {
+        say("%s: ax=%04x bx=%04x cx=%04x dx=%04x", what, CPU_AX, CPU_BX, CPU_CX, CPU_DX);
+    }
+}
+
+// The caller's flags are on its stack, above the return address.
+static void set_carry(bool on) {
+    const uint32_t at = linear(CPU_SS, (uint16_t)(CPU_SP + 4));
+    write86(at, (uint8_t)((read86(at) & ~1) | (on ? 1 : 0)));
+}
+
+static void text_at(uint16_t seg, uint16_t off, char* out, size_t size) {
+    size_t n = 0;
+    for (; n + 1 < size; n++) {
+        const char c = (char)read86(linear(seg, (uint16_t)(off + n)));
+        if (c == '\0') {
+            break;
+        }
+        out[n] = c;
+    }
+    out[n] = '\0';
+}
+
+static bool ends_with(const char* text, const char* end) {
+    const size_t a = strlen(text), b = strlen(end);
+    if (a < b) {
+        return false;
+    }
+    for (size_t i = 0; i < b; i++) {
+        char c = text[a - b + i];
+        c      = c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+        if (c != end[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void dos(void) {
+    // The name of a sound driver, as the game's SOUND.CFG has it. The program
+    // starts that driver; here the answer is "started".
+    static const uint8_t sound_cfg[20] = "SB16.SDR";
+    char                 name[64];
+    switch (CPU_AH) {
+        case 0x09: {
+            for (size_t i = 0; i < sizeof(name) - 1; i++) {
+                name[i]     = (char)read86(linear(CPU_DS, (uint16_t)(CPU_DX + i)));
+                name[i + 1] = '\0';
+                if (name[i] == '$') {
+                    break;
+                }
+            }
+            say("the program says: %s", name);
+            break;
+        }
+        case 0x25: {
+            const uint32_t at = CPU_AL * 4u;
+            writew86(at, CPU_DX);
+            writew86(at + 2, CPU_DS);
+            break;
+        }
+        case 0x30: CPU_AX = 5; break;  // DOS 5.0
+        case 0x35: {
+            const uint32_t at = CPU_AL * 4u;
+            CPU_BX            = readw86(at);
+            CPU_ES            = readw86(at + 2);
+            break;
+        }
+        case 0x3C:
+        case 0x3D: {
+            const bool create = CPU_AH == 0x3C;
+            text_at(CPU_DS, CPU_DX, name, sizeof(name));
+            m.file    = FILE_NONE;
+            m.file_at = 0;
+            if (ends_with(name, "SOUND.CFG") && !create) {
+                m.file = FILE_SOUND;
+            } else if (ends_with(name, ".HI")) {
+                // Always there: the read tells where the program keeps them.
+                m.file = create ? FILE_HIGHS_WRITE : FILE_HIGHS_READ;
+            }
+            if (m.file == FILE_NONE) {
+                say("no file %s", name);
+                CPU_AX = 2;
+                set_carry(true);
+            } else {
+                CPU_AX = HANDLE;
+                set_carry(false);
+            }
+            break;
+        }
+        case 0x3E: set_carry(false); break;
+        case 0x3F: {
+            const uint8_t* from = NULL;
+            uint32_t       size = 0;
+            if (m.file == FILE_SOUND) {
+                from = sound_cfg;
+                size = sizeof(sound_cfg);
+            } else if (m.file == FILE_HIGHS_READ) {
+                m.highs_at = linear(CPU_DS, CPU_DX);
+                if (m.s.highs != NULL) {
+                    from = m.s.highs;
+                    size = 64;
+                }
+            }
+            uint32_t n = size > m.file_at ? size - m.file_at : 0;
+            n          = n < CPU_CX ? n : CPU_CX;
+            for (uint32_t i = 0; i < n; i++) {
+                write86(linear(CPU_DS, (uint16_t)(CPU_DX + i)), from[m.file_at + i]);
+            }
+            if (m.file == FILE_HIGHS_READ) {
+                for (int i = 0; i < 64; i++) {
+                    m.highs[i] = read86(m.highs_at + (uint32_t)i);
+                }
+            }
+            m.file_at += n;
+            CPU_AX = (uint16_t)n;
+            set_carry(false);
+            break;
+        }
+        case 0x40:
+            if (m.file == FILE_HIGHS_WRITE) {
+                m.highs_at = linear(CPU_DS, CPU_DX);
+            }
+            CPU_AX = CPU_CX;
+            set_carry(false);
+            break;
+        case 0x48: {
+            const uint32_t want = CPU_BX;
+            if (m.next_free + want + 1 > 0xA000) {
+                CPU_AX = 8;
+                CPU_BX = (uint16_t)(0xA000 - m.next_free - 1);
+                set_carry(true);
+            } else {
+                CPU_AX      = m.next_free;
+                m.next_free = (uint16_t)(m.next_free + want + 1);
+                set_carry(false);
+            }
+            break;
+        }
+        case 0x0E: CPU_AL = 5; break;
+        case 0x3B:
+        case 0x49:
+        case 0x4A:
+        case 0x4B: set_carry(false); break;
+        case 0x4C:
+            say("the program ends: %d", CPU_AL);
+            m.running = false;
+            exec86_abort();
+            break;
+        default: unknown("int 21h"); break;
+    }
+}
+
+static void launcher(void) {
+    const uint32_t at = linear(CPU_ES, CPU_BX);
+    uint8_t*       o  = (uint8_t*)&m.options;
+    switch (CPU_AX) {
+        case 0x0000:
+            CPU_BL = (uint8_t)m.s.table;
+            break;
+        case 0x0100:
+            for (uint32_t i = 0; i < 6; i++) {
+                o[i] = read86(at + i);
+            }
+            break;
+        case 0x0200:
+            for (uint32_t i = 0; i < 6; i++) {
+                write86(at + i, o[i]);
+            }
+            break;
+        case 0xFFFF: break;  // the program to run next
+        default:             // the last key, once
+            CPU_AX     = m.last_key;
+            m.last_key = 0;
+            break;
+    }
+}
+
+static void driver(void) {
+    uint8_t result = 0;
+    switch (CPU_AL) {
+        case 0x00:
+        case 0x0D:
+            m.blank.on = false;
+            memset(m.lines, 0, sizeof(m.lines));
+            if (CPU_AL == 0) {
+                lock();
+                pb_music_stop();
+                unlock();
+            }
+            break;
+        case 0x04:
+            lock();
+            pb_music_start();
+            unlock();
+            break;
+        case 0x06:
+            lock();
+            pb_music_volume(CPU_CX);
+            unlock();
+            break;
+        case 0x08:
+            // Time for a driver without interrupts. The program's loop calls it
+            // once each time round, some 250 times a frame when it has nothing
+            // to do: that is the sign to stop.
+            if (++m.rounds >= pb_loop_rounds) {
+                exec86_abort();
+            }
+            break;
+        case 0x09:
+            CPU_AX = (uint16_t)pb_music_position();
+            return;
+        case 0x0B: m.blank = (callback_t){0, CPU_ES, CPU_DX, true}; break;
+        case 0x0C: {
+            // One that is at this line already is taken away instead.
+            callback_t* room = NULL;
+            for (int i = 0; i < MAX_LINES; i++) {
+                if (m.lines[i].on && m.lines[i].line == CPU_CX) {
+                    m.lines[i].on = false;
+                    room          = NULL;
+                    break;
+                }
+                if (!m.lines[i].on && room == NULL) {
+                    room = &m.lines[i];
+                }
+                if (i == MAX_LINES - 1 && room != NULL) {
+                    *room = (callback_t){CPU_CX, CPU_ES, CPU_DX, true};
+                }
+            }
+            break;
+        }
+        case 0x0F:
+            lock();
+            pb_music_stop();
+            unlock();
+            break;
+        case 0x10:
+            lock();
+            result = pb_music_jump(CPU_BX);
+            unlock();
+            break;
+        case 0x11:
+            lock();
+            pb_music_effect(CPU_CL, CPU_BL, CPU_BH, CPU_DL);
+            unlock();
+            break;
+        case 0x12: {
+            lock();
+            const bool ok = pb_music_load(m.s.module, m.s.module_size);
+            unlock();
+            result = ok ? 0 : 4;
+            break;
+        }
+        case 0x13: m.jingle = (callback_t){0, CPU_ES, CPU_DX, true}; break;
+        case 0x15: result = 7; break;  // bit 3: the driver without sound
+        case 0x16: {
+            const uint32_t t = pb_music_ticks();
+            CPU_AX           = (uint16_t)t;
+            CPU_DX           = (uint16_t)(t >> 16);
+            return;
+        }
+        default: unknown("int 66h"); break;
+    }
+    CPU_AL = result;
+}
+
+static void service(uint8_t number) {
+    switch (number) {
+        case 0x10:
+            if (CPU_AH == 0) {
+                pb_vga_mode(CPU_AL);
+            }
+            break;
+        case 0x20:
+            m.running = false;
+            exec86_abort();
+            break;
+        case 0x21: dos(); break;
+        case 0x33:  // no mouse
+            if (CPU_AX == 0) {
+                CPU_BX = 0;
+            }
+            break;
+        case 0x65: launcher(); break;
+        case 0x66: driver(); break;
+        case 0x08:
+        case 0x09:
+        case 0x1C: break;
+        default: unknown("interrupt"); break;
+    }
+}
+
+// cpu_addr_space.h
+
+uint8_t pb_high_read(uint32_t a) {
+    if (a < 0xB0000) {
+        return pb_vga_read(a - 0xA0000);
+    }
+    // The processor fetches the first byte of a service: this is the call.
+    if (CPU_CS == STUBS && a == linear(STUBS, CPU_IP) && a < linear(STUBS, 0x400)) {
+        if ((a & 3) == 0) {
+            service((uint8_t)((a - linear(STUBS, 0)) >> 2));
+        }
+        return IRET;
+    }
+    if (CPU_CS == RETURN_SEG && a == linear(RETURN_SEG, 0)) {
+        m.answered = true;
+        exec86_abort();
+        return NOP;
+    }
+    return 0xFF;
+}
+
+void pb_high_write(uint32_t a, uint8_t v) {
+    if (a < 0xB0000) {
+        pb_vga_write(a - 0xA0000, v);
+    }
+}
+
+// cpu.c
+
+uint8_t portin(uint16_t port) {
+    if (port >= 0x3C0 && port <= 0x3DF) {
+        return pb_vga_in(port);
+    }
+    switch (port) {
+        case 0x60: return m.key_port;
+        case 0x61:
+        case 0x21:
+        case 0xA1: return 0;
+        default: return 0xFF;
+    }
+}
+
+uint16_t portin16(uint16_t port) {
+    const uint8_t low = portin(port);
+    return (uint16_t)(low | (portin((uint16_t)(port + 1)) << 8));
+}
+
+void portout(uint16_t port, uint8_t val) {
+    if (port >= 0x3C0 && port <= 0x3DF) {
+        pb_vga_out(port, val);
+    }
+}
+
+void portout16(uint16_t port, uint16_t val) {
+    portout(port, (uint8_t)val);
+    portout((uint16_t)(port + 1), (uint8_t)(val >> 8));
+}
+
+int cpu_hlt_handler(void) {
+    return 0;  // go on: the next interrupt is the machine's, not the program's
+}
+
+// Runs at most so many instructions. The number that ran.
+static uint32_t run(uint32_t limit) {
+    const uint32_t left = (uint32_t)exec86(limit);
+    counts.instructions += limit - left;
+    return limit - left;
+}
+
+// Calls a routine of the program from outside, as an interrupt does. What it
+// leaves in AX. The program goes on where it was.
+static uint16_t call(uint16_t seg, uint16_t off, uint16_t ax, int extra, bool interrupt) {
+    const struct cpu was = cpu;
+    if (interrupt) {
+        cpu_push(makeflagsword());
+    }
+    for (int i = 0; i < extra; i++) {
+        cpu_push(0);
+    }
+    cpu_push(RETURN_SEG);
+    cpu_push(0);
+    CPU_CS = seg;
+    CPU_IP = off;
+    CPU_AX = ax;
+    if (interrupt) {
+        cpu.ifl = 0;
+    }
+    m.answered   = false;
+    uint32_t all = 0;
+    while (!m.answered && m.running && all < 5000000) {
+        all += run(20000);
+    }
+    if (!m.answered && m.running) {
+        say("a callback at %04x:%04x does not return", seg, off);
+        m.running = false;
+    }
+    counts.callbacks += all;
+    const uint16_t result = CPU_AX;
+    cpu                   = was;
+    return result;
+}
+
+static void call_back(const callback_t* c) {
+    if (c->on && m.running) {
+        // The driver has one word on the stack: 0, nothing was missed.
+        call(c->seg, c->off, 0, 1, false);
+    }
+}
+
+// The program's own loop, until it has nothing to do.
+static void run_loop(uint32_t limit) {
+    m.rounds = 0;
+    while (limit > 0 && m.running && m.rounds < pb_loop_rounds) {
+        const uint32_t ran = run(limit);
+        limit -= ran < limit ? ran : limit;
+    }
+}
+
+static void wait_for_interrupts(void) {
+    for (int i = 0; i < 20000 && !cpu.ifl && m.running; i++) {
+        run(8);
+    }
+}
+
+bool pb_machine_init(void* (*allocate)(size_t bytes)) {
+    if (pb_ram == NULL) {
+        pb_ram = allocate(PB_RAM_SIZE + 16);
+    }
+    if (m.vram == NULL) {
+        m.vram = allocate(PB_VGA_WORDS * 4);
+    }
+    return pb_ram != NULL && m.vram != NULL;
+}
+
+void pb_machine_host(const pb_host_t* h) {
+    host = *h;
+}
+
+static uint32_t le16(const uint8_t* p) {
+    return p[0] | ((uint32_t)p[1] << 8);
+}
+
+bool pb_machine_start(const pb_start_t* start) {
+    uint32_t* const vram = m.vram;
+    memset(&m, 0, sizeof(m));
+    m.vram    = vram;
+    m.s       = *start;
+    m.options = start->options;
+    memset(&counts, 0, sizeof(counts));
+    memset(pb_ram, 0, PB_RAM_SIZE);
+    pb_vga_reset(vram);
+
+    const uint8_t* const p    = start->program;
+    const size_t         size = start->program_size;
+    if (p == NULL || size < 0x1C || p[0] != 'M' || p[1] != 'Z') {
+        say("not a program");
+        return false;
+    }
+    const size_t header = le16(p + 8) * 16, last = le16(p + 2);
+    size_t       end = le16(p + 4) * 512;
+    end -= last ? 512 - last : 0;
+    if (end > size || header >= end || (size_t)BASE * 16 + (end - header) > PB_RAM_SIZE) {
+        say("a program of the wrong size");
+        return false;
+    }
+    memcpy(pb_ram + BASE * 16, p + header, end - header);
+    const size_t table = le16(p + 0x18), relocations = le16(p + 6);
+    for (size_t i = 0; i < relocations; i++) {
+        if (table + i * 4 + 4 > size) {
+            return false;
+        }
+        const uint8_t* e  = p + table + i * 4;
+        const size_t   at = (BASE + le16(e + 2)) * 16 + le16(e);
+        if (at + 2 > PB_RAM_SIZE) {
+            return false;
+        }
+        writew86((uint32_t)at, (uint16_t)(readw86((uint32_t)at) + BASE));
+    }
+    pb_ram[PSP * 16]     = 0xCD;  // int 20h
+    pb_ram[PSP * 16 + 1] = 0x20;
+    writew86(0x463, 0x3D4);  // the BIOS's note of the card's port
+    for (uint32_t n = 0; n < 256; n++) {
+        writew86(n * 4, (uint16_t)(n * 4));
+        writew86(n * 4 + 2, STUBS);
+    }
+    m.next_free = (uint16_t)(BASE + (end - header + 15) / 16 + le16(p + 0x0A) + 1);
+
+    memset(&cpu, 0, sizeof(cpu));
+    CPU_DS = CPU_ES = PSP;
+    CPU_SS          = (uint16_t)(BASE + le16(p + 0x0E));
+    CPU_SP          = (uint16_t)le16(p + 0x10);
+    CPU_CS          = (uint16_t)(BASE + le16(p + 0x16));
+    CPU_IP          = (uint16_t)le16(p + 0x14);
+    cpu.ifl         = 1;
+    m.running       = true;
+    return true;
+}
+
+void pb_machine_end(void) {
+    m.running = false;
+    lock();
+    pb_music_load(NULL, 0);
+    unlock();
+}
+
+void pb_machine_key(uint8_t code) {
+    if (m.key_count < MAX_KEYS) {
+        m.keys[m.key_count++] = code;
+    }
+}
+
+static void give_keys(void) {
+    for (int i = 0; i < m.key_count && m.running; i++) {
+        wait_for_interrupts();
+        m.key_port = m.keys[i];
+        m.last_key = m.keys[i];
+        call(readw86(9 * 4 + 2), readw86(9 * 4), CPU_AX, 0, true);
+    }
+    m.key_count = 0;
+}
+
+bool pb_machine_frame(void) {
+    counts.frames++;
+    pb_vga.status_reads = 0;
+    if (!m.blank.on) {
+        // The program starts, or ends: as fast as it goes.
+        for (int i = 0; i < 100 && !m.blank.on && m.running; i++) {
+            run(3000);
+        }
+        give_keys();
+        return m.running;
+    }
+    lock();
+    const int place = pb_music_question();
+    unlock();
+    if (place >= 0 && m.jingle.on) {
+        wait_for_interrupts();
+        const uint8_t to = (uint8_t)call(m.jingle.seg, m.jingle.off, (uint16_t)place, 0, false);
+        lock();
+        pb_music_answer(to);
+        unlock();
+    }
+    give_keys();
+    // The refresh starts with the retrace; then the lines of the screen.
+    wait_for_interrupts();
+    call_back(&m.blank);
+    pb_vga_layout_t v;
+    pb_vga_layout(&v);
+    int done = 0;
+    for (int from = 0;;) {
+        const callback_t* next = NULL;
+        for (int i = 0; i < MAX_LINES; i++) {
+            if (m.lines[i].on && m.lines[i].line >= from && (next == NULL || m.lines[i].line < next->line)) {
+                next = &m.lines[i];
+            }
+        }
+        if (next == NULL || !m.running) {
+            break;
+        }
+        const callback_t c  = *next;
+        int              at = v.height > 0 ? pb_loop_budget * c.line / v.height : 0;
+        at                  = at > pb_loop_budget ? pb_loop_budget : at;
+        if (at > done) {
+            run_loop((uint32_t)(at - done));
+            done = at;
+        }
+        wait_for_interrupts();
+        call_back(&c);
+        from = c.line + 1;
+    }
+    if (m.running && done < pb_loop_budget) {
+        run_loop((uint32_t)(pb_loop_budget - done));
+    }
+    return m.running;
+}
+
+int pb_machine_rate(void) {
+    return m.options.high ? 70 : 60;
+}
+
+const uint8_t* pb_machine_highs(void) {
+    if (m.highs_at == 0 || m.highs_at + 64 > PB_RAM_SIZE || memcmp(m.highs, pb_ram + m.highs_at, 64) == 0) {
+        return NULL;
+    }
+    memcpy(m.highs, pb_ram + m.highs_at, 64);
+    return m.highs;
+}
+
+void pb_machine_counts(pb_counts_t* out) {
+    *out = counts;
+    memset(&counts, 0, sizeof(counts));
+}

@@ -1,0 +1,58 @@
+Pinball for Tanmatsu
+====================
+
+This app runs the four table programs of the DOS game Pinball Fantasies
+(Digital Illusions, 21st Century Entertainment, 1994). It needs the files of
+the original game, which are not part of this app. The parts have these
+licences. LICENSES/ has every licence text; REUSE.toml and the SPDX header of
+each source file say which file is under which.
+
+The app as a whole is under the GNU General Public License, version 3 or
+later (LICENSES/GPL-3.0-or-later.txt): the music player comes from a program
+under that version, and the Apache-2.0 parts of ESP-IDF can be combined with
+version 3 only. Each part keeps its own licence.
+
+1. The 8086 processor (components/pinball/fake86) is from Fake86, copyright
+   (C) 2010-2013 Mike Chambers
+   and (C) 2020 Gabor Lenart, under the GNU General Public License, version
+   2 or later (the header of cpu.c). It is an unchanged copy from
+   https://github.com/Spritetm/pbf-table (e49ed89), which changed it for that
+   project. The build changes a copy of it (cpu_changes.cmake,
+   engine/cpu_fixes.h). Nothing else of pbf-table is here.
+
+2. The music player (components/pinball/engine/pb_music.c and
+   pb_periods.inc) is a rewrite in C of the one in Pinball Fantasies Encore
+   (https://github.com/pedrocatalao/pinball-fantasies-encore, cf54291),
+   copyright (C) 2026 Pedro Catalao, under the GNU General Public License,
+   version 3 or later. host/oracle, a second processor for the tests on a PC,
+   is from the same program and is not in the app.
+
+3. tanmatsu-port-kit (port-kit, a git submodule) is copyright (c) 2026
+   Anne Jan Brouwer. The SPDX header of each of its files gives the
+   licence: MIT, BSD-2-Clause, or Unlicense OR CC0-1.0.
+
+4. The rest (main, host, components/pinball, the build files and tools) is
+   copyright (c) 2026 Anne Jan Brouwer. The SPDX header of each file gives
+   its licence: GPL-3.0-or-later, GPL-2.0-or-later, MIT or CC0-1.0. The
+   icons are original art, under the MIT licence. The font
+   (components/pinball/port/font8x8.h) is in the public domain.
+
+5. The app binary also has these libraries in it. They are not in this
+   repository: the build gets them from ESP-IDF and from the component
+   registry (dependencies.lock has the versions).
+   - ESP-IDF v6.0.2 and the Espressif components for USB and the display
+     panel: copyright (c) Espressif Systems (Shanghai) CO LTD, under the
+     Apache License, version 2.0. ESP-IDF has parts by others, under their
+     own licences: see "Copyrights and Licenses" in its documentation.
+   - badge-bsp and the Nicolai Electronics drivers for the audio codec, the
+     panel and the coprocessor: copyright (c) 2025 Nicolai Electronics,
+     badge-bsp also (c) 2024 Orange-Murker, under the MIT licence.
+   - hid-host: copyright (c) 2026 Anne Jan Brouwer, under the MIT licence.
+   - pax-gfx: copyright (c) 2021-2026 Julian Scheffers, under the MIT
+     licence.
+   - bmi270: copyright (c) 2025 Nicolai Electronics and (c) 2023 Bosch
+     Sensortec GmbH, under the BSD 3-Clause licence.
+
+Pinball Fantasies is a trademark of its owner. This port is not made, endorsed
+or supported by the owners of the game or by the authors of Fake86, pbf-table
+or Pinball Fantasies Encore.

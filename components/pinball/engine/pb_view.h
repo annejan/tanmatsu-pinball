@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The video card's memory as RGB565 pictures.
+
+#pragma once
+
+#include <stdint.h>
+
+// The scrolling picture, as on the monitor. At most 320 x 350.
+#define PB_SCREEN_W 320
+#define PB_SCREEN_H 350
+void pb_view_screen(uint16_t* out, int* width, int* height);
+
+// The whole table with the dot matrix above it: the program always keeps all
+// of it in the card's memory. It lies on its side, for a badge that is held
+// upright. The card shows 320 x 609 pixels of it.
+#define PB_TABLE_W 609
+#define PB_TABLE_H 320
+typedef enum {
+    PB_TOP_LEFT,   // the top of the table is at the left of the panel
+    PB_TOP_RIGHT,
+} pb_side_t;
+void pb_view_table(uint16_t* out, pb_side_t side);

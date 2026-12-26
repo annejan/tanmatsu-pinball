@@ -1,0 +1,551 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The app: a menu in place of the game's intro (which is a program of its own,
+// INTRO.PRG), the settings, the high scores, and the loop around a table.
+
+#include "pb_app.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "font8x8.h"
+#include "pb_files.h"
+#include "pb_machine.h"
+#include "pb_music.h"
+#include "pb_platform.h"
+#include "pb_vga.h"
+#include "pb_view.h"
+
+_Static_assert(PBP_MAX_W * PBP_MAX_H >= PB_TABLE_W * PB_TABLE_H, "the whole table");
+_Static_assert(PBP_MAX_W * PBP_MAX_H >= PB_SCREEN_W * PB_SCREEN_H, "the screen");
+
+enum {
+    K_ESC   = 0x01,
+    K_BACK  = 0x0E,
+    K_TAB   = 0x0F,
+    K_Y     = 0x15,
+    K_ENTER = 0x1C,
+    K_LEFT_FLIPPER  = 0x2A,
+    K_RIGHT_FLIPPER = 0x36,
+    K_SPACE = 0x39,
+    K_F1    = 0x3B,
+    K_UP    = 0xE048,
+    K_LEFT  = 0xE04B,
+    K_RIGHT = 0xE04D,
+    K_DOWN  = 0xE050,
+};
+
+static const char* const table_names[4] = {"Party Land", "Speed Devils", "Billion Dollar Gameshow", "Stones N Bones"};
+
+// Settings
+
+typedef enum { VIEW_SCROLL, VIEW_TOP_LEFT, VIEW_TOP_RIGHT, VIEWS } view_t;
+
+static uint8_t balls, angle, scrolling = 1, music_off, high, mono, view;
+
+typedef struct {
+    const char* key;
+    const char* title;
+    uint8_t*    value;
+    int         count;
+    const char* names[3];
+} setting_t;
+
+static const setting_t settings[] = {
+    {"view", "View", &view, VIEWS, {"Scrolling", "Whole, top left", "Whole, top right"}},
+    {"balls", "Balls", &balls, 2, {"Three", "Five"}},
+    {"angle", "Table angle", &angle, 2, {"High", "Low"}},
+    {"scrolling", "Scrolling", &scrolling, 3, {"Hard", "Medium", "Soft"}},
+    {"lines", "Lines", &high, 2, {"240 at 60 Hz", "350 at 70 Hz"}},
+    {"music", "Music in a game", &music_off, 2, {"On", "Off"}},
+    {"colour", "Colours", &mono, 2, {"Colour", "Grey"}},
+};
+#define SETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
+
+static void settings_path(char* path, size_t size) {
+    snprintf(path, size, "%s/settings.txt", pbp_save_dir());
+}
+
+static void load_settings(void) {
+    char path[96], line[64], key[16];
+    settings_path(path, sizeof(path));
+    FILE* f = fopen(path, "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        int value;
+        if (sscanf(line, "%15[a-z]=%d", key, &value) != 2) {
+            continue;
+        }
+        for (int i = 0; i < SETTINGS; i++) {
+            if (strcmp(key, settings[i].key) == 0 && value >= 0 && value < settings[i].count) {
+                *settings[i].value = (uint8_t)value;
+            }
+        }
+    }
+    fclose(f);
+}
+
+static void save_settings(void) {
+    char path[96], text[256];
+    int  n = 0;
+    for (int i = 0; i < SETTINGS; i++) {
+        n += snprintf(text + n, sizeof(text) - (size_t)n, "%s=%d\n", settings[i].key, *settings[i].value);
+    }
+    settings_path(path, sizeof(path));
+    if (!pb_file_save(path, text, (size_t)n)) {
+        pbp_log("the settings could not be saved");
+    }
+}
+
+// High scores: the 64 bytes of the game's own TABLEn.HI. Four times 12
+// decimal digits, one a byte, then three letters and a zero.
+
+static void highs_path(char* path, size_t size, int table) {
+    snprintf(path, size, "%s/table%d.hi", pbp_save_dir(), table);
+}
+
+static bool load_highs(int table, uint8_t* out) {
+    char path[96];
+    highs_path(path, sizeof(path), table);
+    FILE* f = fopen(path, "rb");
+    if (f == NULL) {
+        return false;
+    }
+    const bool whole = fread(out, 1, 64, f) == 64;
+    fclose(f);
+    if (!whole) {
+        return false;
+    }
+    for (int i = 0; i < 4; i++) {
+        for (int d = 0; d < 12; d++) {
+            if (out[i * 16 + d] > 9) {
+                pbp_log("a high-score file with other contents: not used");
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void save_highs(int table, const uint8_t* highs) {
+    char path[96];
+    highs_path(path, sizeof(path), table);
+    pbp_log(pb_file_save(path, highs, 64) ? "high scores saved" : "the high scores could not be saved");
+}
+
+// Input: the pad becomes keys
+
+static uint32_t pad_was;
+
+typedef struct {
+    uint32_t buttons;
+    uint16_t key;
+} pad_map_t;
+
+static const pad_map_t pad_play[] = {
+    {PBP_PAD_LB | PBP_PAD_LT | PBP_PAD_LEFT, K_LEFT_FLIPPER},
+    {PBP_PAD_RB | PBP_PAD_RT | PBP_PAD_RIGHT | PBP_PAD_B, K_RIGHT_FLIPPER},
+    {PBP_PAD_A | PBP_PAD_DOWN, K_DOWN},
+    {PBP_PAD_X | PBP_PAD_UP, K_SPACE},
+    {PBP_PAD_Y, K_Y},
+    {PBP_PAD_START, K_F1},
+    {PBP_PAD_BACK, K_ESC},
+};
+static const pad_map_t pad_menu[] = {
+    {PBP_PAD_UP, K_UP},     {PBP_PAD_DOWN, K_DOWN},   {PBP_PAD_LEFT | PBP_PAD_LB, K_LEFT},
+    {PBP_PAD_RIGHT | PBP_PAD_RB, K_RIGHT}, {PBP_PAD_A | PBP_PAD_START, K_ENTER}, {PBP_PAD_B | PBP_PAD_BACK, K_ESC},
+};
+
+// The next event of the keyboard or the pad. `pad_now` is the pad's state for
+// this frame; map entries that changed come one at a time.
+static bool next_event(pbp_event_t* ev, uint32_t pad_now, const pad_map_t* map, int count) {
+    if (pbp_poll(ev)) {
+        return true;
+    }
+    for (int i = 0; i < count; i++) {
+        const bool is = pad_now & map[i].buttons, was = pad_was & map[i].buttons;
+        if (is != was) {
+            pad_was = (pad_was & ~map[i].buttons) | (pad_now & map[i].buttons);
+            *ev     = (pbp_event_t){PBP_KEY, map[i].key, is};
+            return true;
+        }
+    }
+    pad_was = pad_now;
+    return false;
+}
+
+// The menu's picture: 400 x 240, two panel pixels for one
+
+#define W 400
+#define H 240
+#define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+
+static const uint16_t BLACK = RGB(8, 8, 12), DIM = RGB(44, 34, 20), AMBER = RGB(255, 176, 40),
+                      WHITE = RGB(240, 236, 224), GREY = RGB(130, 126, 118);
+
+static void text_at(uint16_t* p, int x, int y, const char* text, uint16_t colour) {
+    for (; *text != '\0' && x + 8 <= W; text++, x += 8) {
+        const char c = *text >= ' ' && *text <= '~' ? *text : '?';
+        for (int row = 0; row < 8; row++) {
+            for (int bit = 0; bit < 8; bit++) {
+                if (font8x8[c - ' '][row] & (1 << bit)) {
+                    p[(y + row) * W + x + bit] = colour;
+                }
+            }
+        }
+    }
+}
+
+static void text_right(uint16_t* p, int x, int y, const char* text, uint16_t colour) {
+    text_at(p, x - 8 * (int)strlen(text), y, text, colour);
+}
+
+// The title on a dot matrix, as the tables have one: 100 x 12 dots
+static void matrix(uint16_t* p, const char* title) {
+    const int start = (100 - 8 * (int)strlen(title)) / 2;
+    for (int y = 0; y < 12; y++) {
+        for (int x = 0; x < 100; x++) {
+            const int  at = x - start, row = y - 2;
+            const bool on = at >= 0 && row >= 0 && row < 8 && at / 8 < (int)strlen(title) &&
+                            (font8x8[title[at / 8] - ' '][row] & (1 << (at % 8)));
+            for (int i = 0; i < 9; i++) {
+                p[(8 + y * 4 + i / 3) * W + x * 4 + i % 3] = on ? AMBER : DIM;
+            }
+        }
+    }
+}
+
+static uint16_t* menu_begin(const char* title) {
+    uint16_t* p = pbp_picture();
+    for (int i = 0; i < W * H; i++) {
+        p[i] = BLACK;
+    }
+    matrix(p, title);
+    return p;
+}
+
+#define FRAME_US 16667
+
+// Waits for the next key of a menu, some 60 looks a second. 0: leave the app.
+static uint16_t menu_key(uint16_t* picture) {
+    pbp_present(picture, W, H, 1.0f);
+    for (;;) {
+        const uint32_t pad = pbp_pad();
+        pbp_event_t    ev;
+        while (next_event(&ev, pad, pad_menu, sizeof(pad_menu) / sizeof(pad_menu[0]))) {
+            if (ev.type == PBP_QUIT) {
+                return 0;
+            }
+            if (ev.down) {
+                return ev.code;
+            }
+        }
+        pbp_wait_until(pbp_micros() + FRAME_US);
+    }
+}
+
+// False: leave the app
+static bool settings_menu(void) {
+    int at = 0;
+    for (;;) {
+        uint16_t* p = menu_begin("SETTINGS");
+        for (int i = 0; i < SETTINGS; i++) {
+            const int      y = 76 + i * 18;
+            const uint16_t c = i == at ? AMBER : WHITE;
+            text_at(p, 48, y, settings[i].title, c);
+            text_right(p, 352, y, settings[i].names[*settings[i].value], c);
+            if (i == at) {
+                text_at(p, 32, y, ">", c);
+            }
+        }
+        text_at(p, 48, 220, "Left, right: change   Esc: back", GREY);
+        const uint16_t key = menu_key(p);
+        const setting_t* s = &settings[at];
+        switch (key) {
+            case 0: save_settings(); return false;
+            case K_ESC:
+            case K_BACK: save_settings(); return true;
+            case K_UP: at = (at + SETTINGS - 1) % SETTINGS; break;
+            case K_DOWN: at = (at + 1) % SETTINGS; break;
+            case K_LEFT: *s->value = (uint8_t)((*s->value + s->count - 1) % s->count); break;
+            case K_RIGHT:
+            case K_SPACE:
+            case K_ENTER: *s->value = (uint8_t)((*s->value + 1) % s->count); break;
+            default: break;
+        }
+    }
+}
+
+static bool highs_menu(void) {
+    int table = 0;
+    for (;;) {
+        uint16_t* p = menu_begin("HIGH SCORES");
+        text_at(p, (W - 8 * (int)strlen(table_names[table])) / 2, 80, table_names[table], AMBER);
+        uint8_t h[64];
+        if (load_highs(table + 1, h)) {
+            for (int i = 0; i < 4; i++) {
+                char number[17] = "", name[4] = "";
+                int  n = 0;
+                bool on = false;
+                for (int d = 0; d < 12; d++) {
+                    on = on || h[i * 16 + d] != 0 || d == 11;
+                    if (on) {
+                        number[n++] = (char)('0' + h[i * 16 + d]);
+                        if (d % 3 == 2 && d != 11) {
+                            number[n++] = ',';
+                        }
+                    }
+                }
+                memcpy(name, &h[i * 16 + 12], 3);
+                char place[4] = {(char)('1' + i), '.', '\0'};
+                text_at(p, 72, 108 + i * 20, place, GREY);
+                text_at(p, 104, 108 + i * 20, name, WHITE);
+                text_right(p, 328, 108 + i * 20, number, WHITE);
+            }
+        } else {
+            text_at(p, (W - 27 * 8) / 2, 128, "Play the table once to see", GREY);
+            text_at(p, (W - 27 * 8) / 2, 142, "its list here.", GREY);
+        }
+        text_at(p, 48, 220, "Left, right: table   Esc: back", GREY);
+        switch (menu_key(p)) {
+            case 0: return false;
+            case K_LEFT:
+            case K_UP: table = (table + 3) % 4; break;
+            case K_RIGHT:
+            case K_DOWN: table = (table + 1) % 4; break;
+            default: return true;
+        }
+    }
+}
+
+// 1 to 4: a table; 0: leave
+static int main_menu(const bool* there, const char* note) {
+    static int at = 0;
+    for (;;) {
+        uint16_t* p = menu_begin("PINBALL");
+        for (int i = 0; i < 7; i++) {
+            const char* name = i < 4 ? table_names[i] : i == 4 ? "Settings" : i == 5 ? "High scores" : "Leave";
+            const int   y    = 72 + i * 18 + (i > 3 ? 8 : 0);
+            text_at(p, 104, y, name, i == at ? AMBER : i < 4 && !there[i] ? GREY : WHITE);
+            if (i < 4) {
+                char number[2] = {(char)('1' + i), '\0'};
+                text_at(p, 84, y, number, GREY);
+            }
+            if (i == at) {
+                text_at(p, 64, y, ">", AMBER);
+            }
+        }
+        text_at(p, 24, 220, note != NULL ? note : "F1 starts a game. Hold Esc to leave a table.", note ? AMBER : GREY);
+        note               = NULL;
+        const uint16_t key = menu_key(p);
+        int            go  = -1;
+        switch (key) {
+            case 0: return 0;
+            case K_UP: at = (at + 6) % 7; break;
+            case K_DOWN: at = (at + 1) % 7; break;
+            case K_ENTER:
+            case K_SPACE: go = at; break;
+            case 0x02:
+            case 0x03:
+            case 0x04:
+            case 0x05: go = at = key - 0x02; break;
+            case K_ESC: at = 6; break;
+            default: break;
+        }
+        if (go >= 0 && go < 4) {
+            if (there[go]) {
+                return go + 1;
+            }
+            note = "The files of this table are not on the card.";
+        } else if ((go == 4 && !settings_menu()) || (go == 5 && !highs_menu()) || go == 6) {
+            return 0;
+        }
+    }
+}
+
+// The sound
+
+static pbp_stats_t stats;
+
+static void fill(int16_t* samples, int frames) {
+    const uint64_t t0 = pbp_micros();
+    pbp_audio_lock();
+    pb_music_render(samples, frames);
+    pbp_audio_unlock();
+    const uint32_t us = (uint32_t)(pbp_micros() - t0);
+    stats.mix_us += us;
+    stats.mix_worst = us > stats.mix_worst ? us : stats.mix_worst;
+}
+
+void pb_app_stats(pbp_stats_t* out) {
+    *out = stats;
+    memset(&stats, 0, sizeof(stats));
+}
+
+// A table
+
+static void send_key(uint16_t code, bool down) {
+    if (code >= 0xE000) {
+        pb_machine_key(0xE0);
+    }
+    pb_machine_key((uint8_t)((code & 0x7F) | (down ? 0 : 0x80)));
+}
+
+static void show(void) {
+    pb_vga_layout_t v;
+    pb_vga_layout(&v);
+    uint16_t* const p  = pbp_picture();
+    const uint64_t  t0 = pbp_micros();
+    int             w = PB_TABLE_W, h = PB_TABLE_H;
+    float           aspect = 1.0f;
+    if (view == VIEW_SCROLL && v.height <= PB_SCREEN_H) {
+        pb_view_screen(p, &w, &h);
+        // 4:3, as on the monitor
+        aspect = h > 0 ? (float)w * 3 / 4 / (float)h : 1.0f;
+    } else {
+        // Also for the tables of GOG's "Full Table" mode, which never scroll
+        pb_view_table(p, view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT);
+    }
+    const uint64_t t1 = pbp_micros();
+    if (w > 0 && h > 0) {
+        pbp_present(p, w, h, aspect);
+    }
+    stats.view_us += (uint32_t)(t1 - t0);
+    stats.present_us += (uint32_t)(pbp_micros() - t1);
+}
+
+typedef enum { TABLE_ENDED, TABLE_LEAVE_APP, TABLE_FAILED } table_result_t;
+
+static table_result_t play(int table) {
+    char       name[16];
+    pb_start_t s = {.table   = table,
+                    .options = {balls, angle, scrolling, music_off, high, mono}};
+    snprintf(name, sizeof(name), "TABLE%d.PRG", table);
+    uint8_t* const program = pb_file_load(name, &s.program_size);
+    snprintf(name, sizeof(name), "TABLE%d.MOD", table);
+    uint8_t* const module = pb_file_load(name, &s.module_size);
+    uint8_t        highs[64];
+    s.program = program;
+    s.module  = module;
+    s.highs   = load_highs(table, highs) ? highs : NULL;
+
+    table_result_t result = TABLE_FAILED;
+    if (program != NULL && module != NULL && pb_machine_start(&s)) {
+        pbp_log(table_names[table - 1]);
+        result                = TABLE_ENDED;
+        const uint8_t was     = view;
+        const int     rate    = pb_machine_rate();
+        uint64_t      next    = pbp_micros();
+        uint32_t      frame   = 0;
+        int           skipped = 0;
+        // The game takes Esc in its demo, before a ball is launched and in a
+        // pause, not during a ball. Held for a second it leaves at any time.
+        uint64_t      esc_since = 0;
+        for (bool on = true; on && result == TABLE_ENDED;) {
+            const uint32_t pad = pbp_pad();
+            pbp_event_t    ev;
+            while (next_event(&ev, pad, pad_play, sizeof(pad_play) / sizeof(pad_play[0]))) {
+                if (ev.type == PBP_QUIT) {
+                    result = TABLE_LEAVE_APP;
+                    break;
+                } else if (ev.code == K_TAB) {
+                    if (ev.down) {
+                        view = (uint8_t)((view + 1) % VIEWS);
+                    }
+                } else {
+                    if (ev.code == K_ESC) {
+                        esc_since = !ev.down ? 0 : esc_since != 0 ? esc_since : pbp_micros();
+                    }
+                    send_key(ev.code, ev.down);
+                }
+            }
+            const uint64_t t0   = pbp_micros();
+            const bool     held = esc_since != 0 && t0 - esc_since >= 1000000;
+            on                  = pb_machine_frame() && !held;
+            const uint64_t t1 = pbp_micros();
+            pb_counts_t    c;
+            pb_machine_counts(&c);
+            stats.instructions += c.instructions;
+            stats.machine_us += (uint32_t)(t1 - t0);
+
+            // The next frame's time. A picture is left out when it is past
+            // already; the table itself never skips.
+            next += (uint64_t)((frame + 1) * 1000000ull / (uint32_t)rate - frame * 1000000ull / (uint32_t)rate);
+            frame = (frame + 1) % (uint32_t)rate;
+            if (t1 > next && skipped < 3) {
+                skipped++;
+                stats.skipped++;
+            } else {
+                skipped = 0;
+                show();
+            }
+            // Twice a second is enough, and before the end
+            if (frame % 30 == 0 || !on || result != TABLE_ENDED) {
+                const uint8_t* h = pb_machine_highs();
+                if (h != NULL) {
+                    save_highs(table, h);
+                }
+            }
+            const uint64_t t2 = pbp_micros();
+            stats.frames++;
+            stats.worst_us = (uint32_t)(t2 - t0) > stats.worst_us ? (uint32_t)(t2 - t0) : stats.worst_us;
+            if (t2 > next) {
+                stats.late++;
+                if (t2 - next > 100000) {
+                    next = t2;  // after a write to the card: do not run after it
+                }
+            } else {
+                pbp_wait_until(next);
+            }
+        }
+        if (view != was) {
+            save_settings();
+        }
+    }
+    pb_machine_end();  // the sound no longer reads the module
+    free(program);
+    free(module);
+    return result;
+}
+
+bool pb_app_has_data(void) {
+    return pb_file_exists("TABLE1.PRG") || pb_file_exists("TABLE2.PRG") || pb_file_exists("TABLE3.PRG") ||
+           pb_file_exists("TABLE4.PRG");
+}
+
+const char* pb_app_run(void) {
+    pb_music_init(PBP_AUDIO_RATE);
+    pb_machine_host(&(pb_host_t){pbp_audio_lock, pbp_audio_unlock, pbp_log});
+    if (!pb_machine_init(pbp_alloc)) {
+        return "Not enough memory.";
+    }
+    load_settings();
+    bool there[4];
+    for (int i = 0; i < 4; i++) {
+        char name[16];
+        snprintf(name, sizeof(name), "TABLE%d.PRG", i + 1);
+        there[i] = pb_file_exists(name);
+        snprintf(name, sizeof(name), "TABLE%d.MOD", i + 1);
+        there[i] = there[i] && pb_file_exists(name);
+    }
+    if (!pbp_audio_start(fill)) {
+        pbp_log("no sound");
+    }
+    const char* note = NULL;
+    for (;;) {
+        const int table = main_menu(there, note);
+        if (table == 0) {
+            return NULL;
+        }
+        note = NULL;
+        switch (play(table)) {
+            case TABLE_LEAVE_APP: return NULL;
+            case TABLE_FAILED: note = "This table does not start. See the README."; break;
+            default: break;
+        }
+    }
+}
