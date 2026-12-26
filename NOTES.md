@@ -83,15 +83,14 @@ the form of `HISCORES.PD1` and `.PD2`). `script.txt` there is input for a test.
 
 ## Badge
 
-Not installed yet. The first run, without a person at the keys:
+Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 
-1. `make install DEVICE=tanmatsu` (`com.annejan.pinball`, 727,424 bytes).
-2. Copy the game files, and `tools/badge_script.py > script.txt`, to
+1. Install, and copy the game files and `tools/badge_script.py > script.txt` to
    `/sd/pinball`. The run takes some 100 seconds and ends in the launcher.
-3. Get `log.txt`, `record.txt` and `shot*.raw`. Look at "machine", "view",
-   "late" and "not drawn" in the heartbeat lines.
-4. Remove `script.txt`. Then a person plays: flippers, plunger, sound, both
-   views.
+2. Get `record.txt` (every build), `log.txt` and `profile.bin` (debug build) and
+   `shot*.raw`. `port-kit/tools/shot2png.py` makes pictures of them.
+3. Remove those and `script.txt`, and `save/settings.txt`: the script leaves
+   the whole table as the view.
 
 ## Builds
 
@@ -99,10 +98,21 @@ Not installed yet. The first run, without a person at the keys:
 |---|---|---|
 | 1, debug | 723,520 | first link, not on a badge |
 | 1, release | 557,008 | the same |
-| 2, debug | 727,424 | with Pinball Dreams Deluxe, not on a badge |
+| 2, debug | 727,424 | with Pinball Dreams Deluxe; first run on the badge (1084acd) |
 | 2, release | 560,912 | the same |
+| 3, release | 562,032 | 5b42897: Dreams' display drawn in C; on the badge |
 
 ## Lessons for the skill
+
+- Count the instructions of a slow emulated program by address before anything else. One
+  loop of 25 instructions, which draws 20 letters, was two thirds of Pinball
+  Dreams. Put into C behind an interrupt it took the frame from 13 to 7 ms and
+  the pictures from 17 to 37 up to 60 to 70 a second. Source: `draw_letter()` in
+  `pb_machine.c`, `record.txt` of 1084acd and 5b42897. Badge: yes. Belongs:
+  choosing.md, "An emulator instead of a PC game".
+- An 8086 program costs 470 to 550 ns an instruction on the badge (Fake86, code
+  and data in PSRAM). Our estimate from host instruction counts gave 250 to 360 ns
+  and was too low. Source: the heartbeat lines. Badge: yes. Belongs: choosing.md.
 
 - A test for "the program waits" must compare the flags too. Stopped between a
   test and its jump, an emulated program comes back to the same place with the

@@ -2,8 +2,7 @@
 
 **Go.** The app emulates the player's own table programs. With the files of
 GOG all four tables play on a PC, and so do the eight of Pinball Dreams Deluxe
-(see below). The badge build links. It has not run on
-a badge.
+(see below). It runs on the badge.
 
 ## Approach
 
@@ -44,7 +43,26 @@ RV32 size (`-O2`, ESP-IDF 6.0.2): processor 37.9 KB, the rest of the engine
 13.6 KB, app and badge layer 15.3 KB. App with both games: 727,424 bytes debug,
 560,912 bytes release (9 AppFS pages).
 
-## Estimated, not measured
+## Measured on the badge
+
+26 December 2026, release build 5b42897, a script of 100 s without a person:
+
+| Table, view | Pictures a second | Machine a frame | View a frame |
+|---|---|---|---|
+| Party Land, scrolling | 60 of 60 | 3.1 to 4.2 ms | 3.0 ms |
+| Stones N Bones, whole table | 60 of 60 | 3.5 to 3.9 ms | 8.0 ms |
+| Ignition, scrolling | 66 to 70 of 70 | 1.9 to 6.8 ms | 2.3 ms |
+| Safari, whole table | 61 to 68 of 70 | 1.9 to 7.4 ms | 7.0 ms |
+
+- Before the loop that draws Dreams' display was put into C, Dreams took 13 ms
+  a frame in play and showed 17 to 37 pictures a second.
+- Free: 29.5 MB of PSRAM, 296 KB of internal memory. A table starts in some
+  0.7 s, in which nothing moves.
+- Sound, by a microphone beside it: 20 dB above the room, and silent between tables.
+  Mixing takes 2.5 % of one core.
+- The pictures that the app saved are right in both games and both views.
+
+## Estimated before that run
 
 - Badge time a frame: 5 to 9 ms of 16.7 ms on one core. From the host's
   instruction counts, with 0.7 instructions a cycle at 360 MHz and some time
@@ -55,8 +73,8 @@ RV32 size (`-O2`, ESP-IDF 6.0.2): processor 37.9 KB, the rest of the engine
 
 ## Not tested
 
-The badge: speed, sound, keys, gamepad, card, picture. How it feels to play:
-no human has played it. The floppy version of 1994.
+The badge's keys, a gamepad, the time from key to light, a high score typed on the badge.
+How it feels to play: no human has played it. The floppy version of 1994.
 
 ## Game files
 

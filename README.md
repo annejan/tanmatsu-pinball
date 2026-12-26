@@ -11,8 +11,8 @@ runs the games' own DOS programs on a small emulated PC.
 
 One of the two games is enough. The menu shows what is on the card.
 
-**Status:** in development. It plays on a PC and links for the badge. It has
-not yet run on a badge.
+**Status:** version 0.1.0. It runs on the badge: Fantasies at 60 pictures a
+second, Dreams at 60 to 70. It is new: tell us what does not work.
 
 You need the files of the games. The app and this repository contain no game
 data.
