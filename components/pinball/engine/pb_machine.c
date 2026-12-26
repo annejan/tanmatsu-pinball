@@ -21,6 +21,7 @@
 #define PSP        0x0800u  // the program's prefix; the program follows it
 #define BASE       (PSP + 0x10)
 #define STUBS      0xF000u  // interrupt n is answered at STUBS:(n * 4)
+#define DRAW_INT   0xF1u    // our own: draw_letter()
 #define RETURN_SEG 0xF800u  // a callback returns to here
 #define IRET       0xCF
 #define NOP        0x90
@@ -429,6 +430,34 @@ static void driver(void) {
     CPU_AL = result;
 }
 
+// The inner loop of Dreams that draws one letter of the display, one plane of
+// it: two thirds of all its instructions. 16 parts of a letter, each a colour
+// at DS:BP and a list at DS:SI: the number of bytes to set, how far it is to the
+// next list, and where the bytes are. A part that has its colour is left out.
+static void draw_letter(void) {
+    uint16_t       si = CPU_SI;
+    const uint32_t ds = (uint32_t)CPU_DS << 4, es = (uint32_t)CPU_ES << 4;
+    for (int part = 0; part < 16; part++) {
+        uint16_t count = readw86(ds + si);
+        si             = (uint16_t)(si + 2);
+        if (count == 0) {
+            continue;
+        }
+        const uint8_t  colour = read86(ds + (uint16_t)(CPU_BP + part));
+        const uint16_t first  = readw86(ds + (uint16_t)(si + 2));
+        if (read86(es + (uint16_t)(first + CPU_DI)) == colour) {
+            si = (uint16_t)(si + readw86(ds + si));
+            continue;
+        }
+        si = (uint16_t)(si + 2);
+        do {
+            write86(es + (uint16_t)(readw86(ds + si) + CPU_DI), colour);
+            si = (uint16_t)(si + 2);
+        } while (--count != 0);
+    }
+    CPU_SI = si;
+}
+
 static void service(uint8_t number) {
     switch (number) {
         case 0x10:
@@ -448,6 +477,7 @@ static void service(uint8_t number) {
             break;
         case 0x65: launcher(); break;
         case 0x66: driver(); break;
+        case DRAW_INT: draw_letter(); break;
         case 0x08:
         case 0x09:
         case 0x1C: break;
@@ -581,6 +611,25 @@ static void find_pick(void) {
     say("the pick from a list was not found");
 }
 
+// Puts draw_letter() in the place of the program's loop: an interrupt and a
+// jump to the loop's end.
+static void replace_draw(void) {
+    static const uint8_t code[] = {0x8B, 0x0C, 0x46, 0x46, 0xE3, 0x20, 0x3E, 0x8A, 0x46, 0x00, 0x8B, 0x5C, 0x02, 0x26, 0x38,
+                                   0x01, 0x74, 0x12, 0x46, 0x46, 0x8B, 0x1C, 0x26, 0x88, 0x01, 0x46, 0x46, 0xE2, 0xF7, 0x45,
+                                   0xFE, 0xCC, 0x75, 0xDE, 0xEB, 0x07, 0x03, 0x34, 0x45, 0xFE, 0xCC, 0x75, 0xD5};
+    uint8_t* const       from   = pb_ram + BASE * 16;
+    for (uint32_t i = 0; i < 0x8000; i++) {
+        if (memcmp(from + i, code, sizeof(code)) == 0) {
+            from[i]     = 0xCD;
+            from[i + 1] = DRAW_INT;
+            from[i + 2] = 0xEB;
+            from[i + 3] = (uint8_t)(sizeof(code) - 4);
+            return;
+        }
+    }
+    say("the loop that draws the display was not found");
+}
+
 static void shorten_pick(void) {
     if (m.pick_ip == 0 || CPU_CX < 1000 || CPU_CS != BASE || CPU_IP < m.pick_ip || CPU_IP > m.pick_ip + 9) {
         return;
@@ -704,6 +753,7 @@ bool pb_machine_start(const pb_start_t* start) {
         pb_ram[PSP * 16 + 0x82] = (uint8_t)('0' + m.s.table - 1);
         pb_ram[PSP * 16 + 0x83] = '\r';
         find_pick();
+        replace_draw();
     }
     writew86(0x463, 0x3D4);  // the BIOS's note of the card's port
     for (uint32_t n = 0; n < 256; n++) {
