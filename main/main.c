@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Pinball Fantasies for the Tanmatsu: brings up the badge, reports a crash of
+// Pinball for the Tanmatsu: brings up the badge, reports a crash of
 // the previous run, finds the game data on the SD card and hands over to the
 // app (components/pinball). After the other ports' main.c.
 //
@@ -118,9 +118,9 @@ static esp_err_t mount_sd_card(void) {
 }
 
 #define DATA_HELP                                                       \
-    "Copy game.gog of Pinball Fantasies Deluxe from GOG, or the files\n" \
-    "TABLE1.PRG to TABLE4.PRG and TABLE1.MOD to TABLE4.MOD, to the\n"    \
-    "folder " PB_FOLDER " on the SD card. See the README."
+    "Copy game.gog of Pinball Fantasies Deluxe from GOG to the folder\n" \
+    PB_FOLDER " on the SD card, or that of Pinball Dreams Deluxe\n"      \
+    "under the name dreams.gog. See the README."
 
 void app_main(void) {
     const bool crashed = tpk_crashlog_pending();

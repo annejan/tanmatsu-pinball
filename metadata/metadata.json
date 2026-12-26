@@ -1,6 +1,6 @@
 {
-  "name": "Pinball Fantasies",
-  "description": "The four tables of Pinball Fantasies from 1994 with music and high scores. Scrolling view or the whole table with the badge upright. Keyboard or USB gamepad. Bring your own data - put game.gog of the GOG release in /pinball on the SD card.",
+  "name": "Pinball Fantasies and Dreams",
+  "description": "The tables of Pinball Fantasies and Pinball Dreams Deluxe. Scrolling view or the whole table with the badge upright. Keyboard or USB gamepad. Bring your own data - put game.gog of the GOG release in /pinball on the SD card.",
   "repository_url": "https://github.com/annejan/tanmatsu-pinball",
   "categories": [
     "games"

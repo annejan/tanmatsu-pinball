@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cpu_addr_space.h"
 #include "pb_files.h"
 #include "pb_machine.h"
 #include "pb_music.h"
@@ -67,19 +68,26 @@ static const uint8_t code[] = {
     0xCD, 0x21,              // int 21
 };
 
+// A program file around `length` bytes of code: 32 bytes of header, a stack
+static size_t make_program(uint8_t* out, const uint8_t* from, size_t length) {
+    const size_t size = 32 + length + 256;
+    memset(out, 0, size);
+    out[0]  = 'M';
+    out[1]  = 'Z';
+    out[2]  = (uint8_t)(size % 512);
+    out[4]  = (uint8_t)((size + 511) / 512);
+    out[8]  = 2;  // paragraphs of header
+    out[12] = out[13] = 0xFF;
+    out[16]           = 0x00;  // sp
+    out[17]           = 0x02;
+    out[24]           = 28;
+    memcpy(out + 32, from, length);
+    return size;
+}
+
 static void machine(void) {
-    uint8_t program[32 + sizeof(code) + 256] = {0};
-    const size_t size = sizeof(program);
-    program[0] = 'M';
-    program[1] = 'Z';
-    program[2] = (uint8_t)(size % 512);
-    program[4] = (uint8_t)((size + 511) / 512);
-    program[8] = 2;               // paragraphs of header
-    program[12] = program[13] = 0xFF;
-    program[16] = 0x00;           // sp
-    program[17] = 0x02;
-    program[24] = 28;
-    memcpy(program + 32, code, sizeof(code));
+    uint8_t      program[32 + sizeof(code) + 256];
+    const size_t size = make_program(program, code, sizeof(code));
     pb_start_t s = {.table = 1, .program = program, .program_size = size, .module = mod, .module_size = sizeof(mod)};
     CHECK(pb_machine_start(&s));
     bool on = true;
@@ -97,6 +105,52 @@ static void machine(void) {
     pb_machine_end();
 }
 
+// The loop of Pinball Dreams: work, then a wait for the flag that the driver's
+// callback sets. The work takes one instruction more every second time, so the
+// wait is stopped at each of its instructions in turn. No frame may be lost.
+static const uint8_t waiter[] = {
+    0x8C, 0xC8,                          //  0: mov ax, cs
+    0x8E, 0xD8,                          //  2: mov ds, ax
+    0x8E, 0xC0,                          //  4: mov es, ax
+    0xBA, 0x34, 0x00,                    //  6: mov dx, callback
+    0xB8, 0x0B, 0x00,                    //  9: mov ax, 0B
+    0xB3, 0xFF,                          //  C: mov bl, FF
+    0xCD, 0x66,                          //  E: int 66: call it once a frame
+    0xFF, 0x06, 0x3C, 0x00,              // 10: again: inc word [count]
+    0xF6, 0x06, 0x3C, 0x00, 0x01,        // 14: test byte [count], 1
+    0x74, 0x01,                          // 19: je +1
+    0x90,                                // 1B: nop
+    0xC6, 0x06, 0x3E, 0x00, 0x00,        // 1C: mov byte [flag], 0
+    0xF6, 0x06, 0x3E, 0x00, 0xFF,        // 21: wait: test byte [flag], FF
+    0x74, 0xF9,                          // 26: je wait
+    0xEB, 0xE6,                          // 28: jmp again
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,        // 2A
+    0x2E, 0xC6, 0x06, 0x3E, 0x00, 0xFF,  // 34: callback: mov byte cs:[flag], FF
+    0xCB,                                // 3A: retf
+    0,                                   // 3B
+    0, 0, 0,                             // 3C: count, 3E: flag
+};
+
+static void no_frame_lost(void) {
+    uint8_t    program[32 + sizeof(waiter) + 256];
+    pb_start_t s = {.game = PB_DREAMS1, .table = 1, .program = program};
+    s.program_size = make_program(program, waiter, sizeof(waiter));
+    CHECK(pb_machine_start(&s));
+    CHECK(pb_machine_frame());  // the start
+    const uint8_t* const count = pb_ram + 0x8100 + 0x3C;
+    const int            first = count[0] | (count[1] << 8);
+    pb_counts_t          c;
+    pb_machine_counts(&c);
+    for (int i = 0; i < 1000; i++) {
+        CHECK(pb_machine_frame());
+    }
+    pb_machine_counts(&c);
+    CHECK((count[0] | (count[1] << 8)) - first == 1000);
+    CHECK(c.instructions < 1000 * 1000);  // and the wait is not run to the end of the budget
+    CHECK(c.unknown == 0);
+    pb_machine_end();
+}
+
 static void views(void) {
     static uint16_t left[PB_TABLE_W * PB_TABLE_H], right[PB_TABLE_W * PB_TABLE_H];
     for (int i = 0; i < 256; i++) {
@@ -107,8 +161,8 @@ static void views(void) {
     for (uint32_t i = 0; i < PB_VGA_WORDS; i++) {
         pb_vga.vram[i] = i * 2654435761u;
     }
-    pb_view_table(left, PB_TOP_LEFT);
-    pb_view_table(right, PB_TOP_RIGHT);
+    pb_view_table(left, PB_TABLE_W, PB_TOP_LEFT);
+    pb_view_table(right, PB_TABLE_W, PB_TOP_RIGHT);
     int differ = 0, first = 0;
     for (int i = 0; i < PB_TABLE_W * PB_TABLE_H; i++) {
         differ += left[i] != right[PB_TABLE_W * PB_TABLE_H - 1 - i];  // turned by half a turn
@@ -139,10 +193,10 @@ static void files(void) {
     CHECK(pb_file_save(path, "one", 3));
     CHECK(pb_file_save(path, "second", 6));  // over the old one
     size_t         size = 0;
-    uint8_t* const got  = pb_file_load("a.hi", &size);
+    uint8_t* const got  = pb_file_load(PB_FILES_FANTASIES, "a.hi", &size);
     CHECK(got != NULL && size == 6 && memcmp(got, "second", 6) == 0);
     free(got);
-    CHECK(pb_file_load("none", &size) == NULL);
+    CHECK(pb_file_load(PB_FILES_FANTASIES, "none", &size) == NULL);
 
     // A CD image: one folder "F" with TABLE1.PRG of 3000 bytes
     enum { SECTORS = 24, RAW = 2352 };
@@ -171,8 +225,8 @@ static void files(void) {
     snprintf(path, sizeof(path), "%s/game.gog", dir);
     CHECK(pb_file_save(path, image, SECTORS * RAW));
     free(image);
-    CHECK(pb_file_exists("TABLE1.PRG") && !pb_file_exists("TABLE2.PRG"));
-    uint8_t* const table = pb_file_load("TABLE1.PRG", &size);
+    CHECK(pb_file_exists(PB_FILES_FANTASIES, "TABLE1.PRG") && !pb_file_exists(PB_FILES_FANTASIES, "TABLE2.PRG"));
+    uint8_t* const table = pb_file_load(PB_FILES_FANTASIES, "TABLE1.PRG", &size);
     CHECK(table != NULL && size == 3000 && table[2047] == 0x11 && table[2048] == 0x22 && table[2999] == 0x22);
     free(table);
 }
@@ -184,6 +238,7 @@ int main(int argc, char** argv) {
     CHECK(pb_machine_init(pbp_alloc));
     music();
     machine();
+    no_frame_lost();
     views();  // needs the memory that the machine gave the card
     files();
     printf(bad ? "%d checks failed\n" : "all good\n", bad);

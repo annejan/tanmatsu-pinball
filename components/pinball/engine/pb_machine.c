@@ -3,12 +3,14 @@
 //
 // What a table asks of DOS, of the launcher and of the sound driver was read
 // in the machine layers of pbf-table (Jeroen Domburg) and of Pinball
-// Fantasies: Encore! (Pedro Catalão, tools/oracle).
+// Fantasies: Encore! (Pedro Catalão, tools/oracle). What Pinball Dreams Deluxe
+// asks was read in its programs and in the notes of DropIn-Classics/pddnative.
 
 #include "pb_machine.h"
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cpu.h"
@@ -26,6 +28,7 @@
 uint8_t* pb_ram;
 int      pb_loop_budget = 12000;
 int      pb_loop_rounds = 8;
+int      pb_dreams_budget = 60000;
 
 typedef struct {
     uint16_t line, seg, off;
@@ -45,16 +48,22 @@ static struct {
     uint8_t      keys[MAX_KEYS];
     int          key_count;
     uint8_t      key_port, last_key;
-    uint8_t      highs[64];
+    uint8_t      highs[PB_HIGHS_MOST];
     uint32_t     highs_at;  // where the program has them, or 0
     int          file;      // what the open file is
     uint32_t     file_at;
+    uint8_t*     data;      // of FILE_DATA
+    size_t       data_size;
+    uint32_t     chance;
+    int          most_rounds;
+    uint16_t     pick_ip, pick_list;  // find_pick()
+    uint8_t*     tune;      // the module that Dreams asked for
     pb_options_t options;
 } m;
 static pb_host_t   host;
 static pb_counts_t counts;
 
-enum { FILE_NONE, FILE_SOUND, FILE_HIGHS_READ, FILE_HIGHS_WRITE };
+enum { FILE_NONE, FILE_SOUND, FILE_HIGHS_READ, FILE_HIGHS_WRITE, FILE_OPTIONS, FILE_DATA };
 #define HANDLE 5
 
 void exec86_abort(void);
@@ -126,6 +135,46 @@ static bool ends_with(const char* text, const char* end) {
     return true;
 }
 
+static void close_file(void) {
+    free(m.data);
+    m.data      = NULL;
+    m.data_size = 0;
+    m.file      = FILE_NONE;
+    m.file_at   = 0;
+}
+
+size_t pb_highs_size(pb_game_t game) {
+    return game == PB_FANTASIES ? 64 : 144;
+}
+
+// The 13 bytes that the menu of Dreams writes to DDPCOPTN.BIN: balls (1:
+// three), music (1: on), colours (1: grey), slope, four keys of two bytes as
+// places in the program's table of keys (left and right Shift, space, arrow
+// down), lines (1: 200, 2: 350).
+static void dreams_options(uint8_t* o) {
+    static const uint8_t keys[8] = {0x05, 0x04, 0x06, 0x40, 0x07, 0x02, 0x1A, 0x01};
+    o[0]                         = m.options.balls ? 2 : 1;
+    o[1]                         = m.options.music_off ? 2 : 1;
+    o[2]                         = m.options.mono ? 1 : 2;
+    o[3]                         = m.options.angle ? 1 : 2;
+    memcpy(o + 4, keys, sizeof(keys));
+    o[12] = m.options.high ? 2 : 1;
+}
+
+// Dreams opens a file for reading, and goes on without one that is not there.
+static void open_for_dreams(const char* name) {
+    if (ends_with(name, ".PD1") || ends_with(name, ".PD2")) {
+        // The program reads all its files with the buffer in DI.
+        m.highs_at = linear(CPU_DS, CPU_DI);
+        m.file     = m.s.highs != NULL ? FILE_HIGHS_READ : FILE_NONE;
+    } else if (ends_with(name, "DDPCOPTN.BIN")) {
+        m.file = FILE_OPTIONS;
+    } else if (m.s.load != NULL) {
+        m.data = m.s.load(name, &m.data_size);
+        m.file = m.data != NULL ? FILE_DATA : FILE_NONE;
+    }
+}
+
 static void dos(void) {
     // The name of a sound driver, as the game's SOUND.CFG has it. The program
     // starts that driver; here the answer is "started".
@@ -160,10 +209,15 @@ static void dos(void) {
         case 0x3D: {
             const bool create = CPU_AH == 0x3C;
             text_at(CPU_DS, CPU_DX, name, sizeof(name));
-            m.file    = FILE_NONE;
-            m.file_at = 0;
+            close_file();
             if (ends_with(name, "SOUND.CFG") && !create) {
                 m.file = FILE_SOUND;
+            } else if (m.s.game != PB_FANTASIES) {
+                if (create) {
+                    m.file = FILE_HIGHS_WRITE;
+                } else {
+                    open_for_dreams(name);
+                }
             } else if (ends_with(name, ".HI")) {
                 // Always there: the read tells where the program keeps them.
                 m.file = create ? FILE_HIGHS_WRITE : FILE_HIGHS_READ;
@@ -178,10 +232,14 @@ static void dos(void) {
             }
             break;
         }
-        case 0x3E: set_carry(false); break;
+        case 0x3E:
+            close_file();
+            set_carry(false);
+            break;
         case 0x3F: {
             const uint8_t* from = NULL;
             uint32_t       size = 0;
+            uint8_t        options[13];
             if (m.file == FILE_SOUND) {
                 from = sound_cfg;
                 size = sizeof(sound_cfg);
@@ -189,8 +247,15 @@ static void dos(void) {
                 m.highs_at = linear(CPU_DS, CPU_DX);
                 if (m.s.highs != NULL) {
                     from = m.s.highs;
-                    size = 64;
+                    size = (uint32_t)pb_highs_size(m.s.game);
                 }
+            } else if (m.file == FILE_OPTIONS) {
+                dreams_options(options);
+                from = options;
+                size = sizeof(options);
+            } else if (m.file == FILE_DATA) {
+                from = m.data;
+                size = (uint32_t)m.data_size;
             }
             uint32_t n = size > m.file_at ? size - m.file_at : 0;
             n          = n < CPU_CX ? n : CPU_CX;
@@ -198,8 +263,8 @@ static void dos(void) {
                 write86(linear(CPU_DS, (uint16_t)(CPU_DX + i)), from[m.file_at + i]);
             }
             if (m.file == FILE_HIGHS_READ) {
-                for (int i = 0; i < 64; i++) {
-                    m.highs[i] = read86(m.highs_at + (uint32_t)i);
+                for (uint32_t i = 0; i < pb_highs_size(m.s.game); i++) {
+                    m.highs[i] = read86(m.highs_at + i);
                 }
             }
             m.file_at += n;
@@ -228,6 +293,8 @@ static void dos(void) {
             break;
         }
         case 0x0E: CPU_AL = 5; break;
+        case 0x19: CPU_AL = 3; break;     // Dreams runs on the CD, D:
+        case 0x62: CPU_BX = PSP; break;
         case 0x3B:
         case 0x49:
         case 0x4A:
@@ -293,7 +360,7 @@ static void driver(void) {
             // Time for a driver without interrupts. The program's loop calls it
             // once each time round, some 250 times a frame when it has nothing
             // to do: that is the sign to stop.
-            if (++m.rounds >= pb_loop_rounds) {
+            if (m.s.game == PB_FANTASIES && ++m.rounds >= m.most_rounds) {
                 exec86_abort();
             }
             break;
@@ -335,9 +402,17 @@ static void driver(void) {
             unlock();
             break;
         case 0x12: {
+            uint8_t* const old = m.tune;
+            if (m.s.game != PB_FANTASIES) {
+                char name[64];
+                text_at(CPU_DS, CPU_DX, name, sizeof(name));
+                m.tune     = m.s.load != NULL ? m.s.load(name, &m.s.module_size) : NULL;
+                m.s.module = m.tune;
+            }
             lock();
-            const bool ok = pb_music_load(m.s.module, m.s.module_size);
+            const bool ok = m.s.module != NULL && pb_music_load(m.s.module, m.s.module_size);
             unlock();
+            free(old);
             result = ok ? 0 : 4;
             break;
         }
@@ -489,10 +564,70 @@ static void call_back(const callback_t* c) {
     }
 }
 
+// Dreams takes the nth thing from a list, round and round, with n from 0 to 7.
+// LOOP makes 65536 of the 0: a third of a million instructions, a halt that a
+// PC of 1994 had too. Whole rounds change nothing, so they can be left out.
+static void find_pick(void) {
+    static const uint8_t code[] = {0x8B, 0x17, 0x83, 0xC3, 0x02, 0x85, 0xD2, 0x78, 0xF3, 0xE2, 0xF5};
+    const uint8_t* const from   = pb_ram + BASE * 16;
+    for (uint32_t i = 4; i < 0x8000; i++) {
+        // before it: mov bx, [list]
+        if (memcmp(from + i, code, sizeof(code)) == 0 && from[i - 4] == 0x8B && from[i - 3] == 0x1E) {
+            m.pick_ip   = (uint16_t)i;
+            m.pick_list = (uint16_t)(from[i - 2] | (from[i - 1] << 8));
+            return;
+        }
+    }
+    say("the pick from a list was not found");
+}
+
+static void shorten_pick(void) {
+    if (m.pick_ip == 0 || CPU_CX < 1000 || CPU_CS != BASE || CPU_IP < m.pick_ip || CPU_IP > m.pick_ip + 9) {
+        return;
+    }
+    const uint16_t list = readw86(linear(CPU_DS, m.pick_list));
+    uint16_t       n    = 0;
+    while (n < 500 && (readw86(linear(CPU_DS, (uint16_t)(list + n * 2))) & 0x8000) == 0) {
+        n++;
+    }
+    if (n > 0 && n < 500) {
+        CPU_CX = (uint16_t)(CPU_CX - (CPU_CX - 2) / n * n);
+    }
+}
+
+// Does the program wait in a loop of a few instructions that changes nothing?
+// The flags count: stopped between a test and its jump, only they tell that
+// the test now ends the wait. Takes the instructions it runs from the limit.
+static bool waiting(uint32_t* limit) {
+    const uint16_t ip = CPU_IP, cs = CPU_CS, flags = makeflagsword();
+    uint16_t       was[8];
+    memcpy(was, cpu.regs.wordregs, sizeof(was));
+    for (int i = 0; i < 6 && *limit > 0 && m.running; i++) {
+        run(1);
+        --*limit;
+        if (CPU_IP == ip && CPU_CS == cs) {
+            return flags == makeflagsword() && memcmp(was, cpu.regs.wordregs, sizeof(was)) == 0;
+        }
+    }
+    return false;
+}
+
 // The program's own loop, until it has nothing to do.
 static void run_loop(uint32_t limit) {
-    m.rounds = 0;
-    while (limit > 0 && m.running && m.rounds < pb_loop_rounds) {
+    if (m.s.game != PB_FANTASIES) {
+        while (limit > 0 && m.running && !waiting(&limit)) {
+            shorten_pick();
+            const uint32_t ran = run(limit < 250 ? limit : 250);
+            limit -= ran < limit ? ran : limit;
+        }
+        return;
+    }
+    // The game counts the rounds, and takes that number for chance: its lowest
+    // bit picks a direction. So the number must not be the same each time.
+    m.chance      = m.chance * 1103515245u + 12345u;
+    m.most_rounds = pb_loop_rounds + (int)((m.chance >> 16) & 7);
+    m.rounds      = 0;
+    while (limit > 0 && m.running && m.rounds < m.most_rounds) {
         const uint32_t ran = run(limit);
         limit -= ran < limit ? ran : limit;
     }
@@ -524,6 +659,8 @@ static uint32_t le16(const uint8_t* p) {
 
 bool pb_machine_start(const pb_start_t* start) {
     uint32_t* const vram = m.vram;
+    close_file();
+    free(m.tune);
     memset(&m, 0, sizeof(m));
     m.vram    = vram;
     m.s       = *start;
@@ -560,6 +697,14 @@ bool pb_machine_start(const pb_start_t* start) {
     }
     pb_ram[PSP * 16]     = 0xCD;  // int 20h
     pb_ram[PSP * 16 + 1] = 0x20;
+    if (m.s.game != PB_FANTASIES) {
+        // The command line: the table, from 0
+        pb_ram[PSP * 16 + 0x80] = 2;
+        pb_ram[PSP * 16 + 0x81] = ' ';
+        pb_ram[PSP * 16 + 0x82] = (uint8_t)('0' + m.s.table - 1);
+        pb_ram[PSP * 16 + 0x83] = '\r';
+        find_pick();
+    }
     writew86(0x463, 0x3D4);  // the BIOS's note of the card's port
     for (uint32_t n = 0; n < 256; n++) {
         writew86(n * 4, (uint16_t)(n * 4));
@@ -583,6 +728,9 @@ void pb_machine_end(void) {
     lock();
     pb_music_load(NULL, 0);
     unlock();
+    close_file();
+    free(m.tune);
+    m.tune = NULL;
 }
 
 void pb_machine_key(uint8_t code) {
@@ -628,7 +776,8 @@ bool pb_machine_frame(void) {
     call_back(&m.blank);
     pb_vga_layout_t v;
     pb_vga_layout(&v);
-    int done = 0;
+    const int budget = m.s.game == PB_FANTASIES ? pb_loop_budget : pb_dreams_budget;
+    int       done   = 0;
     for (int from = 0;;) {
         const callback_t* next = NULL;
         for (int i = 0; i < MAX_LINES; i++) {
@@ -640,8 +789,8 @@ bool pb_machine_frame(void) {
             break;
         }
         const callback_t c  = *next;
-        int              at = v.height > 0 ? pb_loop_budget * c.line / v.height : 0;
-        at                  = at > pb_loop_budget ? pb_loop_budget : at;
+        int              at = v.height > 0 ? budget * c.line / v.height : 0;
+        at                  = at > budget ? budget : at;
         if (at > done) {
             run_loop((uint32_t)(at - done));
             done = at;
@@ -650,21 +799,26 @@ bool pb_machine_frame(void) {
         call_back(&c);
         from = c.line + 1;
     }
-    if (m.running && done < pb_loop_budget) {
-        run_loop((uint32_t)(pb_loop_budget - done));
+    if (m.running && done < budget) {
+        run_loop((uint32_t)(budget - done));
     }
     return m.running;
 }
 
 int pb_machine_rate(void) {
-    return m.options.high ? 70 : 60;
+    return m.options.high || m.s.game != PB_FANTASIES ? 70 : 60;
+}
+
+int pb_machine_table_lines(void) {
+    return m.s.game == PB_FANTASIES ? 33 + 576 : 24 + 512;
 }
 
 const uint8_t* pb_machine_highs(void) {
-    if (m.highs_at == 0 || m.highs_at + 64 > PB_RAM_SIZE || memcmp(m.highs, pb_ram + m.highs_at, 64) == 0) {
+    const size_t size = pb_highs_size(m.s.game);
+    if (m.highs_at == 0 || m.highs_at + size > PB_RAM_SIZE || memcmp(m.highs, pb_ram + m.highs_at, size) == 0) {
         return NULL;
     }
-    memcpy(m.highs, pb_ram + m.highs_at, 64);
+    memcpy(m.highs, pb_ram + m.highs_at, size);
     return m.highs;
 }
 

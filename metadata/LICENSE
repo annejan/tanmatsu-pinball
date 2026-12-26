@@ -1,9 +1,9 @@
 Pinball for Tanmatsu
 ====================
 
-This app runs the four table programs of the DOS game Pinball Fantasies
-(Digital Illusions, 21st Century Entertainment, 1994). It needs the files of
-the original game, which are not part of this app. The parts have these
+This app runs the table programs of the DOS games Pinball Fantasies (Digital
+Illusions, 21st Century Entertainment, 1994) and Pinball Dreams Deluxe. It
+needs the files of the original games, which are not part of this app. The parts have these
 licences. LICENSES/ has every licence text; REUSE.toml and the SPDX header of
 each source file say which file is under which.
 
@@ -53,8 +53,8 @@ version 3 only. Each part keeps its own licence.
    - bmi270: copyright (c) 2025 Nicolai Electronics and (c) 2023 Bosch
      Sensortec GmbH, under the BSD 3-Clause licence.
 
-Pinball Fantasies is a trademark of its owner. This port is not made, endorsed
-or supported by the owners of the game or by the authors of Fake86, pbf-table
+Pinball Fantasies and Pinball Dreams are trademarks of their owners. This port is not made, endorsed
+or supported by the owners of the games or by the authors of Fake86, pbf-table
 or Pinball Fantasies Encore.
 
 

@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The app: a menu in place of the game's intro (which is a program of its own,
-// INTRO.PRG), the settings, the high scores, and the loop around a table.
+// The app: a menu in place of the games' own menus (programs of their own), the settings, the high scores, and the loop around a table.
 
 #include "pb_app.h"
 
@@ -37,7 +36,36 @@ enum {
     K_DOWN  = 0xE050,
 };
 
-static const char* const table_names[4] = {"Party Land", "Speed Devils", "Billion Dollar Gameshow", "Stones N Bones"};
+#define GAMES 3
+
+// By pb_game_t, which is also the pb_files_t of its files
+typedef struct {
+    const char* title;     // 12 letters at most
+    const char* tables[4];
+    const char* highs;     // the name of its high-score file; %d: the table
+} game_t;
+
+static const game_t games[GAMES] = {
+    [PB_FANTASIES] = {"FANTASIES", {"Party Land", "Speed Devils", "Billion Dollar Gameshow", "Stones N Bones"}, "table%d.hi"},
+    [PB_DREAMS1]   = {"DREAMS", {"Ignition", "Steel Wheel", "Beat Box", "Nightmare"}, "dreams1.hi"},
+    [PB_DREAMS2]   = {"DREAMS 2", {"Neptune", "Safari", "Revenge of the Robot Warriors", "Stall Turn"}, "dreams2.hi"},
+};
+_Static_assert((int)PB_FILES_DREAMS1 == (int)PB_DREAMS1 && (int)PB_FILES_DREAMS2 == (int)PB_DREAMS2, "the same order");
+
+// The files of a table are there.
+static bool there[GAMES][4];
+
+// The first game, from `game` on in steps of `step`, that has a table
+static int find_game(int game, int step) {
+    for (int i = 0; i < GAMES; i++) {
+        const bool* t = there[game];
+        if (t[0] || t[1] || t[2] || t[3]) {
+            break;
+        }
+        game = (game + step + GAMES) % GAMES;
+    }
+    return game;
+}
 
 // Settings
 
@@ -56,9 +84,9 @@ typedef struct {
 static const setting_t settings[] = {
     {"view", "View", &view, VIEWS, {"Scrolling", "Whole, top left", "Whole, top right"}},
     {"balls", "Balls", &balls, 2, {"Three", "Five"}},
-    {"angle", "Table angle", &angle, 2, {"High", "Low"}},
-    {"scrolling", "Scrolling", &scrolling, 3, {"Hard", "Medium", "Soft"}},
-    {"lines", "Lines", &high, 2, {"240 at 60 Hz", "350 at 70 Hz"}},
+    {"angle", "Table angle (Fantasies)", &angle, 2, {"High", "Low"}},
+    {"scrolling", "Scrolling (Fantasies)", &scrolling, 3, {"Hard", "Medium", "Soft"}},
+    {"lines", "Lines", &high, 2, {"Normal", "350 at 70 Hz"}},
     {"music", "Music in a game", &music_off, 2, {"On", "Off"}},
     {"colour", "Colours", &mono, 2, {"Colour", "Grey"}},
 };
@@ -101,40 +129,57 @@ static void save_settings(void) {
     }
 }
 
-// High scores: the 64 bytes of the game's own TABLEn.HI. Four times 12
-// decimal digits, one a byte, then three letters and a zero.
+// High scores, in the form of the games' own files. Fantasies: a file for each
+// table, four times 12 decimal digits, one a byte, then three letters and a
+// zero. Dreams: a file for its four tables, for each four times three
+// letters and six bytes of two digits.
 
-static void highs_path(char* path, size_t size, int table) {
-    snprintf(path, size, "%s/table%d.hi", pbp_save_dir(), table);
+static void highs_path(char* path, size_t size, pb_game_t game, int table) {
+    const int n = snprintf(path, size, "%s/", pbp_save_dir());
+    snprintf(path + n, size - (size_t)n, games[game].highs, table);
 }
 
-static bool load_highs(int table, uint8_t* out) {
+typedef struct {
+    uint8_t digits[12];
+    char    name[4];
+} high_t;
+
+// The nth score of a table (from 1). False: not a score
+static bool get_high(pb_game_t game, const uint8_t* file, int table, int n, high_t* out) {
+    const uint8_t* const p = game == PB_FANTASIES ? file + n * 16 : file + (table - 1) * 36 + n * 9;
+    bool                 good = true;
+    for (int d = 0; d < 12; d++) {
+        out->digits[d] = game == PB_FANTASIES ? p[d] : (uint8_t)((p[3 + d / 2] >> (d % 2 == 0 ? 4 : 0)) & 15);
+        good           = good && out->digits[d] <= 9;
+    }
+    memcpy(out->name, game == PB_FANTASIES ? p + 12 : p, 3);
+    out->name[3] = '\0';
+    return good;
+}
+
+static bool load_highs(pb_game_t game, int table, uint8_t* out) {
     char path[96];
-    highs_path(path, sizeof(path), table);
+    highs_path(path, sizeof(path), game, table);
     FILE* f = fopen(path, "rb");
     if (f == NULL) {
         return false;
     }
-    const bool whole = fread(out, 1, 64, f) == 64;
+    bool good = fread(out, 1, pb_highs_size(game), f) == pb_highs_size(game);
     fclose(f);
-    if (!whole) {
-        return false;
+    for (int i = 0; good && i < (game == PB_FANTASIES ? 4 : 16); i++) {
+        high_t high;
+        good = get_high(game, out, 1 + i / 4, i % 4, &high);
     }
-    for (int i = 0; i < 4; i++) {
-        for (int d = 0; d < 12; d++) {
-            if (out[i * 16 + d] > 9) {
-                pbp_log("a high-score file with other contents: not used");
-                return false;
-            }
-        }
+    if (!good) {
+        pbp_log("a high-score file with other contents: not used");
     }
-    return true;
+    return good;
 }
 
-static void save_highs(int table, const uint8_t* highs) {
+static void save_highs(pb_game_t game, int table, const uint8_t* highs) {
     char path[96];
-    highs_path(path, sizeof(path), table);
-    pbp_log(pb_file_save(path, highs, 64) ? "high scores saved" : "the high scores could not be saved");
+    highs_path(path, sizeof(path), game, table);
+    pbp_log(pb_file_save(path, highs, pb_highs_size(game)) ? "high scores saved" : "the high scores could not be saved");
 }
 
 // Input: the pad becomes keys
@@ -280,30 +325,32 @@ static bool settings_menu(void) {
     }
 }
 
-static bool highs_menu(void) {
+static bool highs_menu(int game) {
     int table = 0;
     for (;;) {
-        uint16_t* p = menu_begin("HIGH SCORES");
-        text_at(p, (W - 8 * (int)strlen(table_names[table])) / 2, 80, table_names[table], AMBER);
-        uint8_t h[64];
-        if (load_highs(table + 1, h)) {
+        const char* const name = games[game].tables[table];
+        uint16_t*         p    = menu_begin("HIGH SCORES");
+        text_at(p, (W - 8 * (int)strlen(name)) / 2, 80, name, AMBER);
+        uint8_t h[PB_HIGHS_MOST];
+        if (load_highs((pb_game_t)game, table + 1, h)) {
             for (int i = 0; i < 4; i++) {
-                char number[17] = "", name[4] = "";
-                int  n = 0;
+                high_t high;
+                get_high((pb_game_t)game, h, table + 1, i, &high);
+                char number[17] = "";
+                int  n  = 0;
                 bool on = false;
                 for (int d = 0; d < 12; d++) {
-                    on = on || h[i * 16 + d] != 0 || d == 11;
+                    on = on || high.digits[d] != 0 || d == 11;
                     if (on) {
-                        number[n++] = (char)('0' + h[i * 16 + d]);
+                        number[n++] = (char)('0' + high.digits[d]);
                         if (d % 3 == 2 && d != 11) {
                             number[n++] = ',';
                         }
                     }
                 }
-                memcpy(name, &h[i * 16 + 12], 3);
-                char place[4] = {(char)('1' + i), '.', '\0'};
+                const char place[4] = {(char)('1' + i), '.', '\0'};
                 text_at(p, 72, 108 + i * 20, place, GREY);
-                text_at(p, 104, 108 + i * 20, name, WHITE);
+                text_at(p, 104, 108 + i * 20, high.name, WHITE);
                 text_right(p, 328, 108 + i * 20, number, WHITE);
             }
         } else {
@@ -314,23 +361,35 @@ static bool highs_menu(void) {
         switch (menu_key(p)) {
             case 0: return false;
             case K_LEFT:
-            case K_UP: table = (table + 3) % 4; break;
+            case K_UP:
+                if (--table < 0) {
+                    table = 3;
+                    game  = find_game((game + GAMES - 1) % GAMES, -1);
+                }
+                break;
             case K_RIGHT:
-            case K_DOWN: table = (table + 1) % 4; break;
+            case K_DOWN:
+                if (++table > 3) {
+                    table = 0;
+                    game  = find_game((game + 1) % GAMES, 1);
+                }
+                break;
             default: return true;
         }
     }
 }
 
-// 1 to 4: a table; 0: leave
-static int main_menu(const bool* there, const char* note) {
+// The menu shows one game at a time. 1 to 4: a table of *game; 0: leave
+static int main_menu(int* game, const char* note) {
     static int at = 0;
+    const bool more = find_game((*game + 1) % GAMES, 1) != *game;
     for (;;) {
-        uint16_t* p = menu_begin("PINBALL");
+        const game_t* const g = &games[*game];
+        uint16_t*           p = menu_begin(g->title);
         for (int i = 0; i < 7; i++) {
-            const char* name = i < 4 ? table_names[i] : i == 4 ? "Settings" : i == 5 ? "High scores" : "Leave";
+            const char* name = i < 4 ? g->tables[i] : i == 4 ? "Settings" : i == 5 ? "High scores" : "Leave";
             const int   y    = 72 + i * 18 + (i > 3 ? 8 : 0);
-            text_at(p, 104, y, name, i == at ? AMBER : i < 4 && !there[i] ? GREY : WHITE);
+            text_at(p, 104, y, name, i == at ? AMBER : i < 4 && !there[*game][i] ? GREY : WHITE);
             if (i < 4) {
                 char number[2] = {(char)('1' + i), '\0'};
                 text_at(p, 84, y, number, GREY);
@@ -339,12 +398,17 @@ static int main_menu(const bool* there, const char* note) {
                 text_at(p, 64, y, ">", AMBER);
             }
         }
+        if (more) {
+            text_at(p, 24, 206, "Left, right: another game", GREY);
+        }
         text_at(p, 24, 220, note != NULL ? note : "F1 starts a game. Hold Esc to leave a table.", note ? AMBER : GREY);
         note               = NULL;
         const uint16_t key = menu_key(p);
         int            go  = -1;
         switch (key) {
             case 0: return 0;
+            case K_LEFT: *game = find_game((*game + GAMES - 1) % GAMES, -1); break;
+            case K_RIGHT: *game = find_game((*game + 1) % GAMES, 1); break;
             case K_UP: at = (at + 6) % 7; break;
             case K_DOWN: at = (at + 1) % 7; break;
             case K_ENTER:
@@ -357,11 +421,11 @@ static int main_menu(const bool* there, const char* note) {
             default: break;
         }
         if (go >= 0 && go < 4) {
-            if (there[go]) {
+            if (there[*game][go]) {
                 return go + 1;
             }
             note = "The files of this table are not on the card.";
-        } else if ((go == 4 && !settings_menu()) || (go == 5 && !highs_menu()) || go == 6) {
+        } else if ((go == 4 && !settings_menu()) || (go == 5 && !highs_menu(*game)) || go == 6) {
             return 0;
         }
     }
@@ -388,7 +452,23 @@ void pb_app_stats(pbp_stats_t* out) {
 
 // A table
 
+static pb_game_t playing;
+
+static uint8_t* load_for_game(const char* name, size_t* size) {
+    char big[16];  // names in the program are in small letters, those on the CD in capitals
+    int  n = 0;
+    for (; name[n] != '\0' && n < 15; n++) {
+        big[n] = (char)(name[n] >= 'a' && name[n] <= 'z' ? name[n] - 32 : name[n]);
+    }
+    big[n] = '\0';
+    return pb_file_load((pb_files_t)playing, big, size);
+}
+
 static void send_key(uint16_t code, bool down) {
+    if (playing != PB_FANTASIES) {
+        // Fantasies takes these for flippers too; Dreams has one key a side.
+        code = code == 0x1D || code == 0x38 ? K_LEFT_FLIPPER : code == 0xE01D || code == 0xE038 ? K_RIGHT_FLIPPER : code;
+    }
     if (code >= 0xE000) {
         pb_machine_key(0xE0);
     }
@@ -408,7 +488,12 @@ static void show(void) {
         aspect = h > 0 ? (float)w * 3 / 4 / (float)h : 1.0f;
     } else {
         // Also for the tables of GOG's "Full Table" mode, which never scroll
-        pb_view_table(p, view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT);
+        w = pb_machine_table_lines();
+        pb_view_table(p, w, view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT);
+        if (playing != PB_FANTASIES) {
+            // Made for 200 lines on a 4:3 monitor: lines are 1.2 pixels apart.
+            aspect = 1 / 1.2f;
+        }
     }
     const uint64_t t1 = pbp_micros();
     if (w > 0 && h > 0) {
@@ -420,22 +505,32 @@ static void show(void) {
 
 typedef enum { TABLE_ENDED, TABLE_LEAVE_APP, TABLE_FAILED } table_result_t;
 
-static table_result_t play(int table) {
+static table_result_t play(pb_game_t game, int table) {
     char       name[16];
-    pb_start_t s = {.table   = table,
+    pb_start_t s = {.game    = game,
+                    .table   = table,
+                    .load    = load_for_game,
                     .options = {balls, angle, scrolling, music_off, high, mono}};
-    snprintf(name, sizeof(name), "TABLE%d.PRG", table);
-    uint8_t* const program = pb_file_load(name, &s.program_size);
-    snprintf(name, sizeof(name), "TABLE%d.MOD", table);
-    uint8_t* const module = pb_file_load(name, &s.module_size);
-    uint8_t        highs[64];
+    playing      = game;
+    if (game == PB_FANTASIES) {
+        snprintf(name, sizeof(name), "TABLE%d.PRG", table);
+    } else {
+        snprintf(name, sizeof(name), "%s", game == PB_DREAMS1 ? "PD.EXE" : "PD2.EXE");
+    }
+    uint8_t* const program = pb_file_load((pb_files_t)game, name, &s.program_size);
+    uint8_t*       module  = NULL;
+    if (game == PB_FANTASIES) {
+        snprintf(name, sizeof(name), "TABLE%d.MOD", table);
+        module = pb_file_load((pb_files_t)game, name, &s.module_size);
+    }
+    uint8_t highs[PB_HIGHS_MOST];
     s.program = program;
     s.module  = module;
-    s.highs   = load_highs(table, highs) ? highs : NULL;
+    s.highs   = load_highs(game, table, highs) ? highs : NULL;
 
     table_result_t result = TABLE_FAILED;
-    if (program != NULL && module != NULL && pb_machine_start(&s)) {
-        pbp_log(table_names[table - 1]);
+    if (program != NULL && (module != NULL || game != PB_FANTASIES) && pb_machine_start(&s)) {
+        pbp_log(games[game].tables[table - 1]);
         result                = TABLE_ENDED;
         const uint8_t was     = view;
         const int     rate    = pb_machine_rate();
@@ -487,7 +582,7 @@ static table_result_t play(int table) {
             if (frame % 30 == 0 || !on || result != TABLE_ENDED) {
                 const uint8_t* h = pb_machine_highs();
                 if (h != NULL) {
-                    save_highs(table, h);
+                    save_highs(game, table, h);
                 }
             }
             const uint64_t t2 = pbp_micros();
@@ -512,9 +607,27 @@ static table_result_t play(int table) {
     return result;
 }
 
+static void look_for_files(void) {
+    for (int g = 0; g < GAMES; g++) {
+        const pb_files_t set = (pb_files_t)g;
+        for (int i = 0; i < 4; i++) {
+            char program[16], module[16];
+            if (g == PB_FANTASIES) {
+                snprintf(program, sizeof(program), "TABLE%d.PRG", i + 1);
+                snprintf(module, sizeof(module), "TABLE%d.MOD", i + 1);
+            } else {
+                snprintf(program, sizeof(program), "%s", g == PB_DREAMS1 ? "PD.EXE" : "PD2.EXE");
+                snprintf(module, sizeof(module), "LEVEL%d.MOD", i + 1);
+            }
+            there[g][i] = pb_file_exists(set, program) && pb_file_exists(set, module);
+        }
+    }
+}
+
 bool pb_app_has_data(void) {
-    return pb_file_exists("TABLE1.PRG") || pb_file_exists("TABLE2.PRG") || pb_file_exists("TABLE3.PRG") ||
-           pb_file_exists("TABLE4.PRG");
+    look_for_files();
+    const bool* t = there[find_game(0, 1)];
+    return t[0] || t[1] || t[2] || t[3];
 }
 
 const char* pb_app_run(void) {
@@ -524,25 +637,19 @@ const char* pb_app_run(void) {
         return "Not enough memory.";
     }
     load_settings();
-    bool there[4];
-    for (int i = 0; i < 4; i++) {
-        char name[16];
-        snprintf(name, sizeof(name), "TABLE%d.PRG", i + 1);
-        there[i] = pb_file_exists(name);
-        snprintf(name, sizeof(name), "TABLE%d.MOD", i + 1);
-        there[i] = there[i] && pb_file_exists(name);
-    }
+    look_for_files();
+    int game = find_game(0, 1);
     if (!pbp_audio_start(fill)) {
         pbp_log("no sound");
     }
     const char* note = NULL;
     for (;;) {
-        const int table = main_menu(there, note);
+        const int table = main_menu(&game, note);
         if (table == 0) {
             return NULL;
         }
         note = NULL;
-        switch (play(table)) {
+        switch (play((pb_game_t)game, table)) {
             case TABLE_LEAVE_APP: return NULL;
             case TABLE_FAILED: note = "This table does not start. See the README."; break;
             default: break;

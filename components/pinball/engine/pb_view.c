@@ -44,24 +44,24 @@ void pb_view_screen(uint16_t* out, int* width, int* height) {
 // In blocks, so that both sides stay in the cache.
 #define BLOCK 64
 
-void pb_view_table(uint16_t* out, pb_side_t side) {
+void pb_view_table(uint16_t* out, int length, pb_side_t side) {
     const uint16_t* const pal = colours();
     pb_vga_layout_t       v;
     pb_vga_layout(&v);
-    for (int from = 0; from < PB_TABLE_W; from += BLOCK) {
-        const int to = from + BLOCK < PB_TABLE_W ? from + BLOCK : PB_TABLE_W;
+    for (int from = 0; from < length; from += BLOCK) {
+        const int to = from + BLOCK < length ? from + BLOCK : length;
         for (int x = 0; x < PB_TABLE_H / 4; x++) {
             const uint32_t* in = &pb_vga.vram[(uint32_t)from * v.pitch + (uint32_t)x];
             uint16_t*       o;
             int             next, line;
             if (side == PB_TOP_LEFT) {
-                o    = out + (PB_TABLE_H - 1 - x * 4) * PB_TABLE_W + from;
+                o    = out + (PB_TABLE_H - 1 - x * 4) * length + from;
                 next = 1;
-                line = -PB_TABLE_W;
+                line = -length;
             } else {
-                o    = out + x * 4 * PB_TABLE_W + (PB_TABLE_W - 1 - from);
+                o    = out + x * 4 * length + (length - 1 - from);
                 next = -1;
-                line = PB_TABLE_W;
+                line = length;
             }
             for (int y = from; y < to; y++, in += v.pitch, o += next) {
                 const uint32_t p = *in;

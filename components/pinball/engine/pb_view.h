@@ -21,4 +21,5 @@ typedef enum {
     PB_TOP_LEFT,   // the top of the table is at the left of the panel
     PB_TOP_RIGHT,
 } pb_side_t;
-void pb_view_table(uint16_t* out, pb_side_t side);
+// `length` lines of video memory, PB_TABLE_W at most, become the width.
+void pb_view_table(uint16_t* out, int length, pb_side_t side);

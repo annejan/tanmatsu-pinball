@@ -1,7 +1,8 @@
 # Scout: Pinball Fantasies on the Tanmatsu
 
 **Go.** The app emulates the player's own table programs. With the files of
-GOG all four tables play on a PC, and the badge build links. It has not run on
+GOG all four tables play on a PC, and so do the eight of Pinball Dreams Deluxe
+(see below). The badge build links. It has not run on
 a badge.
 
 ## Approach
@@ -40,8 +41,8 @@ own menu, and the mouse.
 - 30,000,000 random instructions on our processor and Encore's: 0 differ.
 
 RV32 size (`-O2`, ESP-IDF 6.0.2): processor 37.9 KB, the rest of the engine
-13.6 KB, app and badge layer 15.3 KB. App: 723,520 bytes debug, 557,008 bytes
-release (9 AppFS pages).
+13.6 KB, app and badge layer 15.3 KB. App with both games: 727,424 bytes debug,
+560,912 bytes release (9 AppFS pages).
 
 ## Estimated, not measured
 
@@ -80,13 +81,52 @@ program: it stops the scrolling and sets a video mode of 609 lines. So the
 table is always whole in video memory, and our view needs no patch. Table 1
 of that edition also runs here.
 
-## Pinball Dreams and Pinball Illusions
+## Pinball Dreams Deluxe: done, in the same app
 
-- **Dreams:** in principle yes. It is a real-mode program too, but it drives
-  the Sound Blaster and the timer itself, so it needs another service layer.
-  `DropIn-Classics/pddnative` (C, no licence file) is the other way.
-- **Illusions:** no. It is a 32-bit protected-mode program; an 8086 cannot run
-  it. `DropIn-Classics/pinative` (C, no licence file, in progress) is the one
-  to look at.
+An earlier text here said that Dreams drives the Sound Blaster and the timer
+itself. That is wrong for the Deluxe edition: it uses the same sound driver
+interface (int 66h) as Fantasies, and every call was answered already.
 
-The GOG files of these two were not examined.
+- **Files:** two programs with four tables each, `PD.EXE` and `PD2.EXE`, each
+  with modules, table pictures and lamp data: 35 files, 3,124,756 bytes. The
+  names of the modules are the same in both, so each has a folder.
+- **Added:** the table's number on the command line, loading files by name, the
+  options file and the high scores (made in memory), and a test for its waiting loop.
+
+Measured on a PC, eight tables, 5 minutes each of random flippers at 70 Hz:
+
+- No unknown call, no stop. 90 s of each with the sanitizers: clean.
+- 6,800 to 25,200 instructions a frame on average; Safari costs most. A frame
+  ends at 60,000: 0.3 to 1.3 % of the frames get there. In those the game does
+  not move the ball in time, as on a slow PC of its day.
+- Host instructions a frame (callgrind, Stall Turn, 15,200 emulated):
+  machine 1,373,000, scrolling view 435,000.
+- The waiting-loop test and a shortcut for one slow loop change nothing: video
+  memory was equal to that of the plain machine in all of 2,800 frames on each table.
+- High scores: beaten, name entered, saved, read again.
+
+Estimated for the badge, in the same way as above: 5 to 6 ms of 14.3 ms a frame
+on average, 9 ms on Safari, 11 ms at 30,000 instructions, some 20 ms in the
+frames that reach 60,000. A late picture is left out. So Dreams has less room
+than Fantasies.
+
+## Pinball Illusions: estimate only
+
+It is a 32-bit program under the pMAX extender, so this app cannot run it. The
+DOSBox port's 386 recompiler (t386) is the engine to try.
+
+- **What it needs:** pinative's notes (docs/HANDOFF.md) have runs of the original on
+  a counted clock of 6,000,000 instructions a second. The attract mode kept
+  up: at most 86,000 instructions a frame at 70 Hz. The start of a ball took
+  two refreshes a frame, about 170,500 instructions with the waiting. So a
+  busy frame takes 86,000 to 171,000, or 6 to 12 million a second.
+- **What t386 gives:** 28 to 37 million a second in menus, but 5.3 to 7.5
+  million in Wolfenstein 3D, which writes to a Mode X screen (measured on the badge,
+  NOTES.md of tanmatsu-dosbox). Illusions' VGA mode is of that kind too (planes,
+  360x350). Mixing 16 kHz stereo sound comes on top.
+- **So:** full speed with today's t386 is not likely in play. 30 to 50 frames a
+  second is a fair guess; menus can reach 70. Full speed needs the VGA writes to
+  stay in the translated code, which that port's notes name as the next step.
+- **Also open:** pMAX under t386, a CD drive with audio tracks (the game stops
+  without one), a file of 49 MB, and 16 MB for the PC beside the recompiler.
+- Not measured: our own count. The runner of those notes was not built here.

@@ -1,28 +1,37 @@
-# Pinball Fantasies for Tanmatsu
+# Pinball Fantasies and Pinball Dreams for Tanmatsu
 
-The four tables of Pinball Fantasies (Digital Illusions, 1994) on the
-[Tanmatsu](https://tanmatsu.cloud) badge: Party Land, Speed Devils, Billion
-Dollar Gameshow and Stones N Bones. The app runs the game's own DOS programs
-on a small emulated PC.
+Twelve pinball tables on the [Tanmatsu](https://tanmatsu.cloud) badge. The app
+runs the games' own DOS programs on a small emulated PC.
+
+- **Pinball Fantasies** (Digital Illusions, 1994): Party Land, Speed Devils,
+  Billion Dollar Gameshow, Stones N Bones.
+- **Pinball Dreams Deluxe:** Ignition, Steel Wheel, Beat Box and Nightmare of
+  Pinball Dreams, and Neptune, Safari, Revenge of the Robot Warriors and Stall
+  Turn of Pinball Dreams 2.
+
+One of the two games is enough. The menu shows what is on the card.
 
 **Status:** in development. It plays on a PC and links for the badge. It has
 not yet run on a badge.
 
-You need the files of the game. The app and this repository contain no game
+You need the files of the games. The app and this repository contain no game
 data.
 
 ## Game data
 
 Buy the [Pinball Gold Pack on GOG](https://www.gog.com/en/game/pinball_gold_pack).
-It includes Pinball Fantasies Deluxe. Install that on a PC, or unpack the installer with `innoextract`. Then do one of
-these:
+It includes Pinball Fantasies Deluxe and Pinball Dreams Deluxe. Install them on
+a PC, or unpack the installers with `innoextract`. Each has a file `game.gog`.
+Then do one of these:
 
-- Copy `game.gog` to the folder `/pinball` on the SD card.
-- Or run `tools/extract_game.py <folder with game.gog> <output folder>` and
-  copy the eight files, `TABLE1.PRG` to `TABLE4.PRG` and `TABLE1.MOD` to
-  `TABLE4.MOD`, to `/pinball`. The tool checks each file.
+- Copy `game.gog` of Fantasies to the folder `/pinball` on the SD card, and
+  `game.gog` of Dreams to the same folder under the name `dreams.gog`.
+- Or run `tools/extract_game.py <folder with game.gog> <output folder>` for each
+  game, and copy what it writes to `/pinball`: eight files for Fantasies, the
+  folders `DREAMS1` and `DREAMS2` for Dreams. This is much smaller, and the
+  tool checks each file.
 
-The files of the floppy version of 1994 are not tested.
+The floppy versions are not tested. Pinball Illusions does not run in this app.
 
 High scores and settings go into `/pinball/save`.
 
@@ -30,7 +39,8 @@ High scores and settings go into `/pinball/save`.
 
 | Key | Does |
 |---|---|
-| F1 to F6 | start a game for 1 to 6 players (in the demo) |
+| Left, right (in the menu) | the other game |
+| F1 to F8 | start a game for that number of players (in the demo) |
 | Left Shift, Ctrl or Alt | left flipper |
 | Right Shift or right Alt | right flipper |
 | Arrow down | hold to pull the plunger, release to launch |
@@ -39,6 +49,7 @@ High scores and settings go into `/pinball/save`.
 | M | music on or off |
 | Tab | change the view |
 | Esc, held for a second | leave the table |
+| Flippers, then Space | choose a letter for the high scores, in Dreams |
 | Volume keys | volume |
 | Power button | leave the app |
 
@@ -53,12 +64,13 @@ High scores and settings go into `/pinball/save`.
 
 ## Views
 
-- **Scrolling:** the picture of 1994, 320x240 at twice its size.
+- **Scrolling:** the picture of the DOS game. That of Fantasies is 320x240,
+  shown at exactly twice its size.
 - **Whole, top left** and **Whole, top right:** the whole table at once. Hold
   the badge upright, with that side of the panel up. Best with a gamepad.
 
-Settings also has the options of the game: balls, table angle, scrolling, 240
-or 350 lines, music and colours.
+Settings also has the options of the games: balls, the number of lines, music
+and colours, and for Fantasies the table angle and the scrolling.
 
 ## Build
 

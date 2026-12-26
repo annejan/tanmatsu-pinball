@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: MIT
 //
-// The game's files: as files in the data folder, or inside game.gog, the CD
-// image that the GOG release has, in the same folder.
+// The games' files. Each set of files that belongs together has its own
+// folder, for the names of the two parts of Pinball Dreams are the same. They
+// are loose files, or are inside the CD image of the GOG release: game.gog,
+// that of Dreams under the name dreams.gog.
 
 #pragma once
 
@@ -10,8 +12,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
-bool     pb_file_exists(const char* name);
-uint8_t* pb_file_load(const char* name, size_t* size);  // free() it; NULL: not there
+typedef enum {
+    PB_FILES_FANTASIES,  // in the data folder itself
+    PB_FILES_DREAMS1,    // in DREAMS1
+    PB_FILES_DREAMS2,    // in DREAMS2
+    PB_FILE_SETS,
+} pb_files_t;
+
+bool     pb_file_exists(pb_files_t set, const char* name);
+uint8_t* pb_file_load(pb_files_t set, const char* name, size_t* size);  // free() it; NULL: not there
 
 // Writes a file so that a loss of power leaves the old one or the new one.
 bool pb_file_save(const char* path, const void* data, size_t size);
