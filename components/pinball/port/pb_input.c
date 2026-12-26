@@ -31,7 +31,9 @@ static atomic_uint pad_seen;  // and every button down since the game looked
 static void sample_pad(void) {
     badge_hid_state_t st;
     badge_hid_get_state(&st);
-    if (!st.device_connected || !st.gamepad_seen) {
+    // Not device_connected: the kit clears that when any device goes, also a
+    // mouse beside a pad that stays. gamepad_seen is cleared when the pad goes.
+    if (!st.gamepad_seen) {
         atomic_store(&pad_now, 0);
         return;
     }
