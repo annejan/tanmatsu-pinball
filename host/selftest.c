@@ -257,6 +257,11 @@ static void views(void) {
         }
     }
     CHECK(wrong == 0);
+    // It may go past the end of the card's memory, which goes round
+    pb_view_table(split, 420, PB_TOP_LEFT, 20, PB_VGA_WORDS - 400 * v.pitch);
+    pb_view_table(right, 420, PB_TOP_LEFT, 0, PB_VGA_WORDS - 400 * v.pitch);
+    CHECK(split[419] == right[419]);
+    CHECK(split[419] == left[19]);
     CHECK(first > PB_TABLE_W * PB_TABLE_H / 2);
 }
 
