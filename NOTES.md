@@ -163,6 +163,11 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 
 ## Lessons for the skill
 
+- libxmp takes an MD5 checksum of each module through a 16 KB buffer on the stack
+  (`set_md5sum()` in `load.c`, 4.7.4). On a task with 16 KB that is a stack
+  protection fault at the first load, and no PC run shows it. Build a copy with a
+  smaller `BUFLEN`, and give libraries `-Werror=frame-larger-than=4096`. Source:
+  `components/libxmp/sources.cmake`. Badge: yes. Belongs: audio.md, storage-memory.md.
 - Run each new game under the sanitizers before a build goes to a person. The
   whole-table view read 64 words past the video memory in all thirteen tables of
   Epic Pinball, the pictures looked right, and the self test had no such
