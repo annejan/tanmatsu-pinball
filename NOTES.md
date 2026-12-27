@@ -154,7 +154,7 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 | 4, debug | 865,280 | with Epic Pinball; stack fault at its first table |
 | 4, release | 698,752 | the same |
 | 5, debug | 865,280 | 5bae131: Epic's first run on the badge; scrolling 56 to 58 pictures a second, whole table 30 to 39 |
-| 6, debug | 865,536 | Epic's pictures made on core 1; not on the badge yet |
+| 6, debug | 865,536 | 8e6578c: Epic's pictures made on core 1; four tables, both views: 58 to 60 pictures a second |
 
 ## Epic Pinball: checked on a PC
 
@@ -166,6 +166,11 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 
 ## Lessons for the skill
 
+- When the emulator fills one core, look at whether the game swaps pages. If it
+  draws in a hidden picture, the conversion for the panel can run on the other core
+  without a copy: 30 to 39 became 58 to 60 pictures a second. First count on a PC
+  how often the shown page changes in the next frame. Source: 8e6578c, `show()` in
+  `pb_app.c`, `record.txt` of 5bae131 and 8e6578c. Badge: yes. Belongs: display.md.
 - libxmp takes an MD5 checksum of each module through a 16 KB buffer on the stack
   (`set_md5sum()` in `load.c`, 4.7.4). On a task with 16 KB that is a stack
   protection fault at the first load, and no PC run shows it. Build a copy with a
