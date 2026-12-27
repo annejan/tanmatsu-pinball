@@ -17,6 +17,7 @@ typedef enum {
     PB_FANTASIES,  // a program for each table: TABLE1.PRG ...
     PB_DREAMS1,    // DREAMS1/PD.EXE, four tables
     PB_DREAMS2,    // DREAMS2/PD2.EXE, four more by Spidersoft
+    PB_EPIC,       // Epic Pinball, a program for each table: EP1.EXE to EP13.EXE
 } pb_game_t;
 
 // The six bytes of PINBALL.CFG of Pinball Fantasies. For Dreams they are put
@@ -32,7 +33,7 @@ typedef struct {
 
 typedef struct {
     pb_game_t       game;
-    int             table;  // 1 to 4
+    int             table;  // 1 to 4, Epic: 1 to 13
     const uint8_t*  program;
     size_t          program_size;
     const uint8_t*  module;  // stays in memory while the table runs; not for Dreams
@@ -41,6 +42,11 @@ typedef struct {
     uint8_t* (*load)(const char* name, size_t* size);
     pb_options_t    options;
     const uint8_t*  highs;  // pb_highs_size() bytes, or NULL: the program's own list
+    // Epic only
+    const uint8_t*  effects;  // stays in memory while the table runs
+    size_t          effects_size;
+    int             players;  // 1 to 4
+    int             rate;     // of the sound
 } pb_start_t;
 
 // The size of a high-score file: one a table, or one for the four of Dreams
@@ -73,6 +79,20 @@ int  pb_machine_table_lines(void);  // the dot matrix and the table, in video me
 // has at most so many instructions in a frame.
 extern int pb_loop_rounds, pb_loop_budget;
 extern int pb_dreams_budget;  // Dreams moves its ball in that loop
+extern int pb_epic_budget;
+
+// Where the table starts in video memory: the dot matrix, so many lines, is at
+// 0; the table follows it, or is so many words further. Epic has two pictures of
+// its table and shows them in turn.
+void pb_machine_table_place(int* lines, uint32_t* further);
+
+// Stereo, signed 16 bit. On the sound task; the caller holds the lock.
+void pb_machine_sound(int16_t* out, int frames);
+
+// Epic has no list of high scores: its front end did. What each player has at
+// the end of a game; false while the program runs, or when it was stopped.
+#define PB_EPIC_PLAYERS 4
+bool pb_machine_scores(uint32_t scores[PB_EPIC_PLAYERS]);
 
 // The high scores, as they are now in the program; NULL when it has none yet
 // or they did not change since the last call.

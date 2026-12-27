@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The app: a menu in place of the games' own menus (programs of their own), the settings, the high scores, and the loop around a table.
+// The app: a menu in place of the games' own menus (programs of their own), the
+// settings, the high scores, and the loop around a table.
 
 #include "pb_app.h"
 
@@ -36,32 +37,42 @@ enum {
     K_DOWN  = 0xE050,
 };
 
-#define GAMES 3
+#define GAMES 4
+#define MOST_TABLES 13
 
 // By pb_game_t, which is also the pb_files_t of its files
 typedef struct {
-    const char* title;     // 12 letters at most
-    const char* tables[4];
-    const char* highs;     // the name of its high-score file; %d: the table
+    const char* title;  // 12 letters at most
+    int         count;  // of its tables
+    const char* tables[MOST_TABLES];
+    const char* highs;  // the name of its high-score file; %d: the table
 } game_t;
 
 static const game_t games[GAMES] = {
-    [PB_FANTASIES] = {"FANTASIES", {"Party Land", "Speed Devils", "Billion Dollar Gameshow", "Stones N Bones"}, "table%d.hi"},
-    [PB_DREAMS1]   = {"DREAMS", {"Ignition", "Steel Wheel", "Beat Box", "Nightmare"}, "dreams1.hi"},
-    [PB_DREAMS2]   = {"DREAMS 2", {"Neptune", "Safari", "Revenge of the Robot Warriors", "Stall Turn"}, "dreams2.hi"},
+    [PB_FANTASIES] = {"FANTASIES", 4, {"Party Land", "Speed Devils", "Billion Dollar Gameshow", "Stones N Bones"}, "table%d.hi"},
+    [PB_DREAMS1]   = {"DREAMS", 4, {"Ignition", "Steel Wheel", "Beat Box", "Nightmare"}, "dreams1.hi"},
+    [PB_DREAMS2]   = {"DREAMS 2", 4, {"Neptune", "Safari", "Revenge of the Robot Warriors", "Stall Turn"}, "dreams2.hi"},
+    [PB_EPIC]      = {"EPIC PINBALL", 13, {"Super Android", "Pot of Gold", "Excalibur", "Crash and Burn", "Magic", "Jungle Pinball",
+                      "Deep Sea", "Enigma", "Cyborgirl", "Pangaea", "Space Journey", "Toy Factory", "African Safari"}, "epic%d.hi"},
 };
-_Static_assert((int)PB_FILES_DREAMS1 == (int)PB_DREAMS1 && (int)PB_FILES_DREAMS2 == (int)PB_DREAMS2, "the same order");
+_Static_assert((int)PB_FILES_DREAMS1 == (int)PB_DREAMS1 && (int)PB_FILES_DREAMS2 == (int)PB_DREAMS2 &&
+               (int)PB_FILES_EPIC == (int)PB_EPIC, "the same order");
 
 // The files of a table are there.
-static bool there[GAMES][4];
+static bool there[GAMES][MOST_TABLES];
+
+static bool has_table(int game) {
+    for (int i = 0; i < games[game].count; i++) {
+        if (there[game][i]) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // The first game, from `game` on in steps of `step`, that has a table
 static int find_game(int game, int step) {
-    for (int i = 0; i < GAMES; i++) {
-        const bool* t = there[game];
-        if (t[0] || t[1] || t[2] || t[3]) {
-            break;
-        }
+    for (int i = 0; i < GAMES && !has_table(game); i++) {
         game = (game + step + GAMES) % GAMES;
     }
     return game;
@@ -84,11 +95,11 @@ typedef struct {
 static const setting_t settings[] = {
     {"view", "View", &view, VIEWS, {"Scrolling", "Whole, top left", "Whole, top right"}},
     {"balls", "Balls", &balls, 2, {"Three", "Five"}},
-    {"angle", "Table angle (Fantasies)", &angle, 2, {"High", "Low"}},
+    {"angle", "Table angle (not Dreams)", &angle, 2, {"High", "Low"}},
     {"scrolling", "Scrolling (Fantasies)", &scrolling, 3, {"Hard", "Medium", "Soft"}},
-    {"lines", "Lines", &high, 2, {"Normal", "350 at 70 Hz"}},
+    {"lines", "Lines (not Epic)", &high, 2, {"Normal", "350 at 70 Hz"}},
     {"music", "Music in a game", &music_off, 2, {"On", "Off"}},
-    {"colour", "Colours", &mono, 2, {"Colour", "Grey"}},
+    {"colour", "Colours (not Epic)", &mono, 2, {"Colour", "Grey"}},
 };
 #define SETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
 
@@ -132,11 +143,15 @@ static void save_settings(void) {
 // High scores, in the form of the games' own files. Fantasies: a file for each
 // table, four times 12 decimal digits, one a byte, then three letters and a
 // zero. Dreams: a file for its four tables, for each four times three
-// letters and six bytes of two digits.
+// letters and six bytes of two digits. Epic: this app's own, as Fantasies.
 
 static void highs_path(char* path, size_t size, pb_game_t game, int table) {
     const int n = snprintf(path, size, "%s/", pbp_save_dir());
     snprintf(path + n, size - (size_t)n, games[game].highs, table);
+}
+
+static bool own_files(pb_game_t game) {  // each table has one
+    return game == PB_FANTASIES || game == PB_EPIC;
 }
 
 typedef struct {
@@ -146,13 +161,13 @@ typedef struct {
 
 // The nth score of a table (from 1). False: not a score
 static bool get_high(pb_game_t game, const uint8_t* file, int table, int n, high_t* out) {
-    const uint8_t* const p = game == PB_FANTASIES ? file + n * 16 : file + (table - 1) * 36 + n * 9;
+    const uint8_t* const p = own_files(game) ? file + n * 16 : file + (table - 1) * 36 + n * 9;
     bool                 good = true;
     for (int d = 0; d < 12; d++) {
-        out->digits[d] = game == PB_FANTASIES ? p[d] : (uint8_t)((p[3 + d / 2] >> (d % 2 == 0 ? 4 : 0)) & 15);
+        out->digits[d] = own_files(game) ? p[d] : (uint8_t)((p[3 + d / 2] >> (d % 2 == 0 ? 4 : 0)) & 15);
         good           = good && out->digits[d] <= 9;
     }
-    memcpy(out->name, game == PB_FANTASIES ? p + 12 : p, 3);
+    memcpy(out->name, own_files(game) ? p + 12 : p, 3);
     out->name[3] = '\0';
     return good;
 }
@@ -166,7 +181,7 @@ static bool load_highs(pb_game_t game, int table, uint8_t* out) {
     }
     bool good = fread(out, 1, pb_highs_size(game), f) == pb_highs_size(game);
     fclose(f);
-    for (int i = 0; good && i < (game == PB_FANTASIES ? 4 : 16); i++) {
+    for (int i = 0; good && i < (own_files(game) ? 4 : 16); i++) {
         high_t high;
         good = get_high(game, out, 1 + i / 4, i % 4, &high);
     }
@@ -363,13 +378,13 @@ static bool highs_menu(int game) {
             case K_LEFT:
             case K_UP:
                 if (--table < 0) {
-                    table = 3;
                     game  = find_game((game + GAMES - 1) % GAMES, -1);
+                    table = games[game].count - 1;
                 }
                 break;
             case K_RIGHT:
             case K_DOWN:
-                if (++table > 3) {
+                if (++table >= games[game].count) {
                     table = 0;
                     game  = find_game((game + 1) % GAMES, 1);
                 }
@@ -379,53 +394,159 @@ static bool highs_menu(int game) {
     }
 }
 
-// The menu shows one game at a time. 1 to 4: a table of *game; 0: leave
-static int main_menu(int* game, const char* note) {
+// Epic leaves the list of high scores to its front end, so it is done here.
+
+static void number_text(uint32_t score, char out[16]) {
+    char digits[12];
+    int  n = 0, length = snprintf(digits, sizeof(digits), "%lu", (unsigned long)score);
+    for (int i = 0; i < length; i++) {
+        out[n++] = digits[i];
+        if ((length - i) % 3 == 1 && i + 1 < length) {
+            out[n++] = ',';
+        }
+    }
+    out[n] = '\0';
+}
+
+// Three letters. False: leave the app
+static bool ask_name(const char* table, int player, uint32_t score, char name[4]) {
+    static const char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789";
+    static const char keys[]    = "QWERTYUIOP\0\0\0\0ASDFGHJKL\0\0\0\0\0ZXCVBNM";  // from scancode 0x10
+    static char       last[4]   = "AAA";
+    memcpy(name, last, 4);
+    for (int at = 0; at < 3;) {
+        uint16_t* p = menu_begin("HIGH SCORE");
+        char      line[32], number[16];
+        number_text(score, number);
+        text_at(p, (W - 8 * (int)strlen(table)) / 2, 80, table, AMBER);
+        snprintf(line, sizeof(line), "Player %d: %s", player, number);
+        text_at(p, (W - 8 * (int)strlen(line)) / 2, 104, line, WHITE);
+        for (int i = 0; i < 3; i++) {
+            const char letter[2] = {name[i], '\0'};
+            text_at(p, 176 + i * 20, 140, letter, i == at ? AMBER : WHITE);
+            text_at(p, 176 + i * 20, 150, "-", i == at ? AMBER : DIM);
+        }
+        text_at(p, 48, 206, "Type three letters, or choose:", GREY);
+        text_at(p, 48, 220, "Up, down: letter   Enter: next", GREY);
+        const uint16_t key = menu_key(p);
+        const char*    was = strchr(letters, name[at]);
+        const int      n = (int)sizeof(letters) - 1, now = was != NULL ? (int)(was - letters) : 0;
+        if (key == 0) {
+            return false;
+        } else if (key == K_UP || key == K_RIGHT_FLIPPER) {
+            name[at] = letters[(now + 1) % n];
+        } else if (key == K_DOWN || key == K_LEFT_FLIPPER) {
+            name[at] = letters[(now + n - 1) % n];
+        } else if (key == K_ENTER || key == K_RIGHT) {
+            at++;
+        } else if (key == K_BACK || key == K_LEFT) {
+            at = at > 0 ? at - 1 : 0;
+        } else if (key == K_ESC) {
+            break;
+        } else if (key >= 0x10 && key - 0x10u < sizeof(keys) - 1 && keys[key - 0x10] != '\0') {
+            name[at++] = keys[key - 0x10];
+        }
+    }
+    memcpy(last, name, 4);
+    return true;
+}
+
+static bool new_scores(int table, const uint32_t scores[PB_EPIC_PLAYERS]) {
+    uint8_t file[PB_HIGHS_MOST];
+    if (!load_highs(PB_EPIC, table, file)) {
+        memset(file, 0, sizeof(file));
+        for (int i = 0; i < 4; i++) {
+            memcpy(file + i * 16 + 12, "---", 3);
+        }
+    }
+    for (int player = 0; player < PB_EPIC_PLAYERS; player++) {
+        uint8_t  entry[16] = {0};
+        uint32_t rest      = scores[player];
+        for (int d = 11; d >= 0; d--, rest /= 10) {
+            entry[d] = (uint8_t)(rest % 10);
+        }
+        int place = 0;
+        while (place < 4 && memcmp(entry, file + place * 16, 12) <= 0) {
+            place++;
+        }
+        if (scores[player] == 0 || place == 4) {
+            continue;
+        }
+        char       name[4];
+        const bool stay = ask_name(games[PB_EPIC].tables[table - 1], player + 1, scores[player], name);
+        memcpy(entry + 12, name, 3);
+        memmove(file + (place + 1) * 16, file + place * 16, (size_t)(3 - place) * 16);
+        memcpy(file + place * 16, entry, 16);
+        save_highs(PB_EPIC, table, file);
+        if (!stay) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The menu shows one game at a time. From 1: a table of *game; 0: leave
+static int main_menu(int* game, int* players, const char* note) {
     static int at = 0;
     const bool more = find_game((*game + 1) % GAMES, 1) != *game;
     for (;;) {
-        const game_t* const g = &games[*game];
-        uint16_t*           p = menu_begin(g->title);
-        for (int i = 0; i < 7; i++) {
-            const char* name = i < 4 ? g->tables[i] : i == 4 ? "Settings" : i == 5 ? "High scores" : "Leave";
-            const int   y    = 72 + i * 18 + (i > 3 ? 8 : 0);
-            text_at(p, 104, y, name, i == at ? AMBER : i < 4 && !there[*game][i] ? GREY : WHITE);
-            if (i < 4) {
-                char number[2] = {(char)('1' + i), '\0'};
-                text_at(p, 84, y, number, GREY);
+        const game_t* const g     = &games[*game];
+        const int           count = g->count, items = count + 3;
+        uint16_t*           p     = menu_begin(g->title);
+        at                        = at < items ? at : items - 1;
+        for (int i = 0; i < items; i++) {
+            const int   other = i - count;
+            const char* name  = other < 0 ? g->tables[i] : other == 0 ? "Settings" : other == 1 ? "High scores" : "Leave";
+            int         x = 104, y = 72 + i * 18 + (other >= 0 ? 8 : 0);
+            if (count > 4) {  // two columns
+                const int rows = (count + 1) / 2;
+                x = other >= 0 ? 104 : i < rows ? 48 : 232;
+                y = other >= 0 ? 160 + other * 13 : 66 + i % rows * 13;
+            }
+            text_at(p, x, y, name, i == at ? AMBER : other < 0 && !there[*game][i] ? GREY : WHITE);
+            if (other < 0) {
+                char number[12];
+                snprintf(number, sizeof(number), "%d", i + 1);
+                text_right(p, x - 12, y, number, GREY);
             }
             if (i == at) {
-                text_at(p, 64, y, ">", AMBER);
+                text_at(p, x - (count > 4 && other < 0 ? 11 : 40), y, ">", AMBER);
             }
         }
         if (more) {
             text_at(p, 24, 206, "Left, right: another game", GREY);
         }
-        text_at(p, 24, 220, note != NULL ? note : "F1 starts a game. Hold Esc to leave a table.", note ? AMBER : GREY);
+        const char* const help = *game == PB_EPIC ? "Enter: one player. F1 to F4: 1 to 4 players."
+                                                  : "F1 starts a game. Hold Esc to leave a table.";
+        text_at(p, 24, 220, note != NULL ? note : help, note ? AMBER : GREY);
         note               = NULL;
         const uint16_t key = menu_key(p);
         int            go  = -1;
+        *players           = 1;
         switch (key) {
             case 0: return 0;
             case K_LEFT: *game = find_game((*game + GAMES - 1) % GAMES, -1); break;
             case K_RIGHT: *game = find_game((*game + 1) % GAMES, 1); break;
-            case K_UP: at = (at + 6) % 7; break;
-            case K_DOWN: at = (at + 1) % 7; break;
+            case K_UP: at = (at + items - 1) % items; break;
+            case K_DOWN: at = (at + 1) % items; break;
             case K_ENTER:
             case K_SPACE: go = at; break;
-            case 0x02:
-            case 0x03:
-            case 0x04:
-            case 0x05: go = at = key - 0x02; break;
-            case K_ESC: at = 6; break;
-            default: break;
+            case K_ESC: at = items - 1; break;
+            default:
+                if (key >= 0x02 && key < 0x02 + 9 && key - 0x02 < count) {
+                    go = at = key - 0x02;
+                } else if (*game == PB_EPIC && key >= K_F1 && key < K_F1 + PB_EPIC_PLAYERS && at < count) {
+                    *players = key - K_F1 + 1;
+                    go       = at;
+                }
+                break;
         }
-        if (go >= 0 && go < 4) {
+        if (go >= 0 && go < count) {
             if (there[*game][go]) {
                 return go + 1;
             }
             note = "The files of this table are not on the card.";
-        } else if ((go == 4 && !settings_menu()) || (go == 5 && !highs_menu(*game)) || go == 6) {
+        } else if ((go == count && !settings_menu()) || (go == count + 1 && !highs_menu(*game)) || go == count + 2) {
             return 0;
         }
     }
@@ -438,7 +559,7 @@ static pbp_stats_t stats;
 static void fill(int16_t* samples, int frames) {
     const uint64_t t0 = pbp_micros();
     pbp_audio_lock();
-    pb_music_render(samples, frames);
+    pb_machine_sound(samples, frames);
     pbp_audio_unlock();
     const uint32_t us = (uint32_t)(pbp_micros() - t0);
     stats.mix_us += us;
@@ -469,6 +590,9 @@ static void send_key(uint16_t code, bool down) {
         // Fantasies takes these for flippers too; Dreams has one key a side.
         code = code == 0x1D || code == 0x38 ? K_LEFT_FLIPPER : code == 0xE01D || code == 0xE038 ? K_RIGHT_FLIPPER : code;
     }
+    if (playing == PB_EPIC && code == K_DOWN) {
+        code = 0x1D;  // Ctrl launches the ball and does nothing else. Space also nudges.
+    }
     if (code >= 0xE000) {
         pb_machine_key(0xE0);
     }
@@ -489,8 +613,11 @@ static void show(void) {
     } else {
         // Also for the tables of GOG's "Full Table" mode, which never scroll
         w = pb_machine_table_lines();
-        pb_view_table(p, w, view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT);
-        if (playing != PB_FANTASIES) {
+        int      head;
+        uint32_t further;
+        pb_machine_table_place(&head, &further);
+        pb_view_table(p, w, view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT, head, further);
+        if (playing == PB_DREAMS1 || playing == PB_DREAMS2) {
             // Made for 200 lines on a 4:3 monitor: lines are 1.2 pixels apart.
             aspect = 1 / 1.2f;
         }
@@ -505,15 +632,19 @@ static void show(void) {
 
 typedef enum { TABLE_ENDED, TABLE_LEAVE_APP, TABLE_FAILED } table_result_t;
 
-static table_result_t play(pb_game_t game, int table) {
-    char       name[16];
+static table_result_t play(pb_game_t game, int table, int players) {
+    char       name[24];
     pb_start_t s = {.game    = game,
                     .table   = table,
                     .load    = load_for_game,
+                    .players = players,
+                    .rate    = PBP_AUDIO_RATE,
                     .options = {balls, angle, scrolling, music_off, high, mono}};
     playing      = game;
     if (game == PB_FANTASIES) {
         snprintf(name, sizeof(name), "TABLE%d.PRG", table);
+    } else if (game == PB_EPIC) {
+        snprintf(name, sizeof(name), "EP%d.EXE", table);
     } else {
         snprintf(name, sizeof(name), "%s", game == PB_DREAMS1 ? "PD.EXE" : "PD2.EXE");
     }
@@ -523,10 +654,18 @@ static table_result_t play(pb_game_t game, int table) {
         snprintf(name, sizeof(name), "TABLE%d.MOD", table);
         module = pb_file_load((pb_files_t)game, name, &s.module_size);
     }
+    uint8_t* effects = NULL;
+    if (game == PB_EPIC) {
+        snprintf(name, sizeof(name), "SONG%d.PSM", table);
+        module = pb_file_load(PB_FILES_EPIC, name, &s.module_size);
+        snprintf(name, sizeof(name), "SFX%d.PIN", table);
+        effects = pb_file_load(PB_FILES_EPIC, name, &s.effects_size);
+    }
     uint8_t highs[PB_HIGHS_MOST];
     s.program = program;
     s.module  = module;
-    s.highs   = load_highs(game, table, highs) ? highs : NULL;
+    s.effects = effects;
+    s.highs   = game != PB_EPIC && load_highs(game, table, highs) ? highs : NULL;
 
     table_result_t result = TABLE_FAILED;
     if (program != NULL && (module != NULL || game != PB_FANTASIES) && pb_machine_start(&s)) {
@@ -601,20 +740,29 @@ static table_result_t play(pb_game_t game, int table) {
             save_settings();
         }
     }
+    uint32_t   scores[PB_EPIC_PLAYERS];
+    const bool scored = result == TABLE_ENDED && pb_machine_scores(scores);
     pb_machine_end();  // the sound no longer reads the module
     free(program);
     free(module);
+    free(effects);
+    if (scored && !new_scores(table, scores)) {
+        result = TABLE_LEAVE_APP;
+    }
     return result;
 }
 
 static void look_for_files(void) {
     for (int g = 0; g < GAMES; g++) {
         const pb_files_t set = (pb_files_t)g;
-        for (int i = 0; i < 4; i++) {
-            char program[16], module[16];
+        for (int i = 0; i < games[g].count; i++) {
+            char program[24], module[24];
             if (g == PB_FANTASIES) {
                 snprintf(program, sizeof(program), "TABLE%d.PRG", i + 1);
                 snprintf(module, sizeof(module), "TABLE%d.MOD", i + 1);
+            } else if (g == PB_EPIC) {
+                snprintf(program, sizeof(program), "EP%d.EXE", i + 1);
+                snprintf(module, sizeof(module), "SFX%d.PIN", i + 1);
             } else {
                 snprintf(program, sizeof(program), "%s", g == PB_DREAMS1 ? "PD.EXE" : "PD2.EXE");
                 snprintf(module, sizeof(module), "LEVEL%d.MOD", i + 1);
@@ -626,8 +774,7 @@ static void look_for_files(void) {
 
 bool pb_app_has_data(void) {
     look_for_files();
-    const bool* t = there[find_game(0, 1)];
-    return t[0] || t[1] || t[2] || t[3];
+    return has_table(find_game(0, 1));
 }
 
 const char* pb_app_run(void) {
@@ -644,12 +791,13 @@ const char* pb_app_run(void) {
     }
     const char* note = NULL;
     for (;;) {
-        const int table = main_menu(&game, note);
+        int       players;
+        const int table = main_menu(&game, &players, note);
         if (table == 0) {
             return NULL;
         }
         note = NULL;
-        switch (play((pb_game_t)game, table)) {
+        switch (play((pb_game_t)game, table, players)) {
             case TABLE_LEAVE_APP: return NULL;
             case TABLE_FAILED: note = "This table does not start. See the README."; break;
             default: break;

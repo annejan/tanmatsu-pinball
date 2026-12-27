@@ -27,6 +27,7 @@ static set_t sets[PB_FILE_SETS] = {
     {"", "game.gog", "TABLE1.PRG", 0, 0, 24},
     {"DREAMS1/", "dreams.gog", "PD.EXE", 0, 0, 24},
     {"DREAMS2/", "dreams.gog", "PD2.EXE", 0, 0, 24},
+    {"EPIC/", NULL, NULL, 0, 0, 0},  // not on a CD image
 };
 
 static uint32_t le32(const uint8_t* p) {
@@ -34,6 +35,9 @@ static uint32_t le32(const uint8_t* p) {
 }
 
 static FILE* image(const set_t* set) {
+    if (set->image == NULL) {
+        return NULL;
+    }
     char path[128];
     snprintf(path, sizeof(path), "%s/%s", pbp_data_dir(), set->image);
     return fopen(path, "rb");

@@ -161,8 +161,8 @@ static void views(void) {
     for (uint32_t i = 0; i < PB_VGA_WORDS; i++) {
         pb_vga.vram[i] = i * 2654435761u;
     }
-    pb_view_table(left, PB_TABLE_W, PB_TOP_LEFT);
-    pb_view_table(right, PB_TABLE_W, PB_TOP_RIGHT);
+    pb_view_table(left, PB_TABLE_W, PB_TOP_LEFT, 0, 0);
+    pb_view_table(right, PB_TABLE_W, PB_TOP_RIGHT, 0, 0);
     int differ = 0, first = 0;
     for (int i = 0; i < PB_TABLE_W * PB_TABLE_H; i++) {
         differ += left[i] != right[PB_TABLE_W * PB_TABLE_H - 1 - i];  // turned by half a turn

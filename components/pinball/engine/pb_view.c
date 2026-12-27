@@ -44,14 +44,16 @@ void pb_view_screen(uint16_t* out, int* width, int* height) {
 // In blocks, so that both sides stay in the cache.
 #define BLOCK 64
 
-void pb_view_table(uint16_t* out, int length, pb_side_t side) {
+void pb_view_table(uint16_t* out, int length, pb_side_t side, int head, uint32_t further) {
     const uint16_t* const pal = colours();
     pb_vga_layout_t       v;
     pb_vga_layout(&v);
-    for (int from = 0; from < length; from += BLOCK) {
-        const int to = from + BLOCK < length ? from + BLOCK : length;
+    for (int from = 0, to; from < length; from = to) {
+        const int      end  = from < head && head < length ? head : length;
+        const uint32_t base = (uint32_t)from * v.pitch + (from < head ? 0 : further);
+        to                  = from + BLOCK < end ? from + BLOCK : end;
         for (int x = 0; x < PB_TABLE_H / 4; x++) {
-            const uint32_t* in = &pb_vga.vram[(uint32_t)from * v.pitch + (uint32_t)x];
+            const uint32_t* in = &pb_vga.vram[(base + (uint32_t)x) & (PB_VGA_WORDS - 1)];
             uint16_t*       o;
             int             next, line;
             if (side == PB_TOP_LEFT) {
