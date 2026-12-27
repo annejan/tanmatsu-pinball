@@ -599,24 +599,26 @@ static void send_key(uint16_t code, bool down) {
     pb_machine_key((uint8_t)((code & 0x7F) | (down ? 0 : 0x80)));
 }
 
-static void show(void) {
-    pb_vga_layout_t v;
-    pb_vga_layout(&v);
+// What show() leaves for draw()
+static struct {
+    pb_look_t look;
+    int       lines, head;
+    uint32_t  further;
+    uint8_t   view;
+} shown;
+
+static void draw(void) {
     uint16_t* const p  = pbp_picture();
     const uint64_t  t0 = pbp_micros();
-    int             w = PB_TABLE_W, h = PB_TABLE_H;
+    int             w = shown.lines, h = PB_TABLE_H;
     float           aspect = 1.0f;
-    if (view == VIEW_SCROLL && v.height <= PB_SCREEN_H) {
-        pb_view_screen(p, &w, &h);
+    if (shown.view == VIEW_SCROLL && shown.look.layout.height <= PB_SCREEN_H) {
+        pb_view_screen(&shown.look, p, &w, &h);
         // 4:3, as on the monitor
         aspect = h > 0 ? (float)w * 3 / 4 / (float)h : 1.0f;
     } else {
         // Also for the tables of GOG's "Full Table" mode, which never scroll
-        w = pb_machine_table_lines();
-        int      head;
-        uint32_t further;
-        pb_machine_table_place(&head, &further);
-        pb_view_table(p, w, view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT, head, further);
+        pb_view_table(&shown.look, p, w, shown.view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT, shown.head, shown.further);
         if (playing == PB_DREAMS1 || playing == PB_DREAMS2) {
             // Made for 200 lines on a 4:3 monitor: lines are 1.2 pixels apart.
             aspect = 1 / 1.2f;
@@ -628,6 +630,20 @@ static void show(void) {
     }
     stats.view_us += (uint32_t)(t1 - t0);
     stats.present_us += (uint32_t)(pbp_micros() - t1);
+}
+
+static void show(void) {
+    pb_view_take(&shown.look);
+    shown.lines = pb_machine_table_lines();
+    shown.view  = view;
+    pb_machine_table_place(&shown.head, &shown.further);
+    if (playing == PB_EPIC) {
+        // It draws in a hidden picture and then shows that one, so the machine
+        // can go on. Only its lamps can come a picture early.
+        pbp_background(draw);
+    } else {
+        draw();
+    }
 }
 
 typedef enum { TABLE_ENDED, TABLE_LEAVE_APP, TABLE_FAILED } table_result_t;
@@ -710,7 +726,8 @@ static table_result_t play(pb_game_t game, int table, int players) {
             // already; the table itself never skips.
             next += (uint64_t)((frame + 1) * 1000000ull / (uint32_t)rate - frame * 1000000ull / (uint32_t)rate);
             frame = (frame + 1) % (uint32_t)rate;
-            if (t1 > next && skipped < 3) {
+            const bool drop = game == PB_EPIC ? pbp_background_busy() : t1 > next && skipped < 3;
+            if (drop) {
                 skipped++;
                 stats.skipped++;
             } else {
@@ -739,6 +756,9 @@ static table_result_t play(pb_game_t game, int table, int players) {
         if (view != was) {
             save_settings();
         }
+    }
+    while (pbp_background_busy()) {
+        pbp_wait_until(pbp_micros() + 1000);
     }
     uint32_t   scores[PB_EPIC_PLAYERS];
     const bool scored = result == TABLE_ENDED && pb_machine_scores(scores);

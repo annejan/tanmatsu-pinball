@@ -127,6 +127,33 @@ static void on_wake(void* arg) {
     xSemaphoreGive(wake);
 }
 
+static TaskHandle_t helper;
+static atomic_bool  helping;
+static void (*help_with)(void);
+
+static void helper_task(void* arg) {
+    (void)arg;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        help_with();
+        atomic_store(&helping, false);
+    }
+}
+
+void pbp_background(void (*work)(void)) {
+    if (helper == NULL) {
+        work();
+        return;
+    }
+    help_with = work;
+    atomic_store(&helping, true);
+    xTaskNotifyGive(helper);
+}
+
+bool pbp_background_busy(void) {
+    return atomic_load(&helping);
+}
+
 static void game_task(void* arg) {
     (void)arg;
     for (int i = 0; i < 3; i++) {
@@ -223,6 +250,10 @@ void pb_tanmatsu_start(pb_fatal_fn fatal) {
     usb_mouse_start();
     pb_input_start();
 
+    // Below the sound and the input, which share its core
+    if (xTaskCreatePinnedToCore(helper_task, "pb-helper", 6144, NULL, 3, &helper, 1) != pdPASS) {
+        helper = NULL;  // the game's task does its work then
+    }
     if (xTaskCreatePinnedToCore(game_task, "pb-game", GAME_STACK, NULL, 5, &game_handle, 0) != pdPASS) {
         end_app("Not enough memory to start the game.");
     }

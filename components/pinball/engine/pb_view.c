@@ -3,9 +3,11 @@
 
 #include "pb_view.h"
 
+#include <string.h>
+
 #include "pb_vga.h"
 
-static const uint16_t* colours(void) {
+void pb_view_take(pb_look_t* look) {
     static uint16_t table[256];
     static uint32_t seen = UINT32_MAX;
     if (seen != pb_vga.dac_count) {
@@ -15,13 +17,13 @@ static const uint16_t* colours(void) {
             table[i]         = (uint16_t)(((c[0] >> 1) << 11) | (c[1] << 5) | (c[2] >> 1));
         }
     }
-    return table;
+    memcpy(look->colours, table, sizeof(table));
+    pb_vga_layout(&look->layout);
 }
 
-void pb_view_screen(uint16_t* out, int* width, int* height) {
-    const uint16_t* const pal = colours();
-    pb_vga_layout_t       v;
-    pb_vga_layout(&v);
+void pb_view_screen(const pb_look_t* look, uint16_t* out, int* width, int* height) {
+    const uint16_t* const pal = look->colours;
+    const pb_vga_layout_t v   = look->layout;
     const int w = v.width > PB_SCREEN_W ? PB_SCREEN_W : v.width & ~3;
     const int h = v.height > PB_SCREEN_H ? PB_SCREEN_H : v.height;
     uint32_t* to = (uint32_t*)out;
@@ -44,10 +46,9 @@ void pb_view_screen(uint16_t* out, int* width, int* height) {
 // In blocks, so that both sides stay in the cache.
 #define BLOCK 64
 
-void pb_view_table(uint16_t* out, int length, pb_side_t side, int head, uint32_t further) {
-    const uint16_t* const pal = colours();
-    pb_vga_layout_t       v;
-    pb_vga_layout(&v);
+void pb_view_table(const pb_look_t* look, uint16_t* out, int length, pb_side_t side, int head, uint32_t further) {
+    const uint16_t* const pal = look->colours;
+    const pb_vga_layout_t v   = look->layout;
     for (int from = 0, to; from < length; from = to) {
         const int      end  = from < head && head < length ? head : length;
         const uint32_t base = (uint32_t)from * v.pitch + (from < head ? 0 : further);

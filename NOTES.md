@@ -17,6 +17,7 @@
 | Idle, Epic | six reads of port 3DAh in a row by the main program end the picture | it waits there for the next one |
 | Sound, Epic | an interrupt of ours in place of the MASI driver's routine; libxmp plays the `.PSM` files | the program gets the address of that routine in its command line |
 | High scores, Epic | our own list | the game keeps them in `PINBALL.EXE`, which we do not run; a table leaves its scores in memory when it ends |
+| Pictures, Epic | made on core 1 while the machine goes on | core 0 was full (5% idle). The game draws in a hidden picture and then shows it; in 40 s of play on each table the shown one changed in 0.2 to 14% of the frames, by lamps and text |
 | Leaving | Esc held for a second | the game takes Esc only in its demo, before a launch and in a pause |
 | High scores | read from the program's memory twice a second | the game writes them only when it quits |
 | Tasks | game on core 0; sound, input and display on core 1 | as in the sibling ports |
@@ -150,8 +151,10 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 | 2, debug | 727,424 | with Pinball Dreams Deluxe; first run on the badge (1084acd) |
 | 2, release | 560,912 | the same |
 | 3, release | 562,032 | 5b42897: Dreams' display drawn in C; on the badge |
-| 4, debug | 865,280 | with Epic Pinball; not on the badge yet |
+| 4, debug | 865,280 | with Epic Pinball; stack fault at its first table |
 | 4, release | 698,752 | the same |
+| 5, debug | 865,280 | 5bae131: Epic's first run on the badge; scrolling 56 to 58 pictures a second, whole table 30 to 39 |
+| 6, debug | 865,536 | Epic's pictures made on core 1; not on the badge yet |
 
 ## Epic Pinball: checked on a PC
 

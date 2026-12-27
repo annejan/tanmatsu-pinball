@@ -237,8 +237,10 @@ static void views(void) {
     for (uint32_t i = 0; i < PB_VGA_WORDS; i++) {
         pb_vga.vram[i] = i * 2654435761u;
     }
-    pb_view_table(left, PB_TABLE_W, PB_TOP_LEFT, 0, 0);
-    pb_view_table(right, PB_TABLE_W, PB_TOP_RIGHT, 0, 0);
+    static pb_look_t look;
+    pb_view_take(&look);
+    pb_view_table(&look, left, PB_TABLE_W, PB_TOP_LEFT, 0, 0);
+    pb_view_table(&look, right, PB_TABLE_W, PB_TOP_RIGHT, 0, 0);
     int differ = 0, first = 0;
     for (int i = 0; i < PB_TABLE_W * PB_TABLE_H; i++) {
         differ += left[i] != right[PB_TABLE_W * PB_TABLE_H - 1 - i];  // turned by half a turn
@@ -249,7 +251,7 @@ static void views(void) {
     pb_vga_layout_t v;
     pb_vga_layout(&v);
     static uint16_t split[420 * PB_TABLE_H];
-    pb_view_table(split, 420, PB_TOP_LEFT, 20, 100 * v.pitch);
+    pb_view_table(&look, split, 420, PB_TOP_LEFT, 20, 100 * v.pitch);
     int wrong = 0;
     for (int y = 0; y < PB_TABLE_H; y++) {
         for (int x = 0; x < 420; x++) {
@@ -258,8 +260,8 @@ static void views(void) {
     }
     CHECK(wrong == 0);
     // It may go past the end of the card's memory, which goes round
-    pb_view_table(split, 420, PB_TOP_LEFT, 20, PB_VGA_WORDS - 400 * v.pitch);
-    pb_view_table(right, 420, PB_TOP_LEFT, 0, PB_VGA_WORDS - 400 * v.pitch);
+    pb_view_table(&look, split, 420, PB_TOP_LEFT, 20, PB_VGA_WORDS - 400 * v.pitch);
+    pb_view_table(&look, right, 420, PB_TOP_LEFT, 0, PB_VGA_WORDS - 400 * v.pitch);
     CHECK(split[419] == right[419]);
     CHECK(split[419] == left[19]);
     CHECK(first > PB_TABLE_W * PB_TABLE_H / 2);

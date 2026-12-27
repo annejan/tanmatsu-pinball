@@ -165,6 +165,7 @@ int main(int argc, char** argv) {
     static unsigned  up_code[1024];
     static int       up_at[1024];
     int              head;
+    static pb_look_t look;
     uint32_t         further;
     int              ups = 0, n = 0, samples = 0;
     uint32_t         worst = 0, all = 0, inside = 0, unknown = 0;
@@ -206,13 +207,15 @@ int main(int argc, char** argv) {
                 key(code, false);
             } else if (!strcmp(what, "shot")) {
                 int w, h;
-                pb_view_screen(screen, &w, &h);
+                pb_view_take(&look);
+        pb_view_screen(&look, screen, &w, &h);
                 char title[96];
                 snprintf(title, sizeof(title), "%s%06d", arg, n);
                 picture(title, screen, w, h);
             } else if (!strcmp(what, "table")) {
                 pb_machine_table_place(&head, &further);
-                pb_view_table(whole, pb_machine_table_lines(), PB_TOP_LEFT, head, further);
+                pb_view_take(&look);
+                pb_view_table(&look, whole, pb_machine_table_lines(), PB_TOP_LEFT, head, further);
                 char title[96];
                 snprintf(title, sizeof(title), "%s%06d-table", arg, n);
                 picture(title, whole, pb_machine_table_lines(), PB_TABLE_H);
@@ -222,10 +225,11 @@ int main(int argc, char** argv) {
         const bool   on = pb_machine_frame();
         const double t1 = now();
         int          w, h;
-        pb_view_screen(screen, &w, &h);
+        pb_view_take(&look);
+        pb_view_screen(&look, screen, &w, &h);
         const double t2 = now();
         pb_machine_table_place(&head, &further);
-        pb_view_table(whole, pb_machine_table_lines(), PB_TOP_RIGHT, head, further);
+        pb_view_table(&look, whole, pb_machine_table_lines(), PB_TOP_RIGHT, head, further);
         const double t3 = now();
         const int    count = RATE * (n + 1) / rate - RATE * n / rate;
         pb_machine_sound(sound, count);
