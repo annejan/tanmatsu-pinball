@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released
+
+- Epic Pinball: the thirteen tables of the Complete Collection, in the same app,
+  with music, effects, both views and a list of high scores.
+- `tools/extract_game.py` also takes Epic Pinball's files out of GOG's installer for Linux.
+
 ## 0.1.0
 
 The first release.

@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - run: cmake -S host -B build-host -DSANITIZE=ON && make -C build-host -j2
       - run: ctest --test-dir build-host --output-on-failure
 

@@ -71,6 +71,21 @@ RV32 size (`-O2`, ESP-IDF 6.0.2): processor 37.9 KB, the rest of the engine
   table's files, 1.5 MB for pictures, 1.5 MB for the panel.
 - Key to light: 2 to 3 frames, 35 to 50 ms.
 
+## Epic Pinball: in the same app
+
+- **Files:** `EP1.EXE` to `EP13.EXE`, a program for each table, with `SONGn.PSM` and
+  `SFXn.PIN`: 39 files, 5.1 MB. GOG's Complete Collection has all thirteen.
+- **Fits:** 286 code in real mode, 320x240 unchained with a split screen, all of
+  the table in video memory (two pictures, shown in turn). All sound goes
+  through one routine; an interrupt of ours is in its place.
+- **Pacing:** its timer steps the ball three times a picture and then waits for the
+  retrace. `epic_frame()` does the same with the counter that the program sets.
+- **Not used:** `PINBALL.EXE` (intro, menu, high scores) and the MASI drivers.
+
+Measured on a PC, thirteen tables, 34 to 68 s of random flippers each, most to the
+end of the game: no unknown call. 14,400 to 22,400 instructions a frame on average;
+at most 4 frames a run over 60,000, when a table starts or ends.
+
 ## Not tested
 
 The badge's keys, a gamepad, the time from key to light, a high score typed on the badge.

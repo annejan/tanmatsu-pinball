@@ -1,6 +1,6 @@
-# Pinball Fantasies and Pinball Dreams for Tanmatsu
+# Pinball Fantasies, Dreams and Epic Pinball for Tanmatsu
 
-Twelve pinball tables on the [Tanmatsu](https://tanmatsu.cloud) badge. The app
+Twenty-five pinball tables on the [Tanmatsu](https://tanmatsu.cloud) badge. The app
 runs the games' own DOS programs on a small emulated PC.
 
 - **Pinball Fantasies** (Digital Illusions, 1994): Party Land, Speed Devils,
@@ -9,7 +9,11 @@ runs the games' own DOS programs on a small emulated PC.
   Pinball Dreams, and Neptune, Safari, Revenge of the Robot Warriors and Stall
   Turn of Pinball Dreams 2.
 
-One of the two games is enough. The menu shows what is on the card.
+- **Epic Pinball** (Epic MegaGames, 1993): Super Android, Pot of Gold, Excalibur,
+  Crash and Burn, Magic, Jungle Pinball, Deep Sea, Enigma, Cyborgirl, Pangaea,
+  Space Journey, Toy Factory, African Safari. New, not in a release yet.
+
+One of the games is enough. The menu shows what is on the card.
 
 **Status:** version 0.1.0. It runs on the badge: Fantasies at 60 pictures a
 second, Dreams at 60 to 70. Scripts and a person played it there. It is new:
@@ -32,6 +36,12 @@ Then do one of these:
   folders `DREAMS1` and `DREAMS2` for Dreams. This is much smaller, and the
   tool checks each file.
 
+Epic Pinball is [another purchase](https://www.gog.com/en/game/epic_pinball_the_complete_collection).
+Run `tools/extract_game.py <installer for Linux (.sh), or folder with the game>
+<output folder>`, and copy the folder `EPIC` that it writes to `/pinball`. Or copy
+`EP1.EXE` to `EP13.EXE`, `SONG1.PSM` to `SONG13.PSM` and `SFX1.PIN` to `SFX13.PIN`
+there yourself. The menu shows the tables that have their files.
+
 The floppy versions are not tested. Pinball Illusions does not run in this app.
 
 High scores and settings go into `/pinball/save`.
@@ -41,7 +51,7 @@ High scores and settings go into `/pinball/save`.
 | Key | Does |
 |---|---|
 | Left, right (in the menu) | the other game |
-| F1 to F8 | start a game for that number of players (in the demo) |
+| F1 to F8 | start a game for that number of players (in the demo; Epic: F1 to F4 in the menu) |
 | Left Shift, Ctrl or Alt | left flipper |
 | Right Shift or right Alt | right flipper |
 | Arrow down | hold to pull the plunger, release to launch |
@@ -63,6 +73,10 @@ High scores and settings go into `/pinball/save`.
 | Start | start a game for one player |
 | Back, held | leave the table |
 
+In Epic Pinball the arrows left and right are flippers too, and Z, `,` and `/` also
+nudge. Before a ball is launched, arrow up shows the upper part of the table. After a
+game with a score for the list, type three letters or choose them with up and down.
+
 ## Views
 
 - **Scrolling:** the picture of the DOS game. That of Fantasies is 320x240,
@@ -71,7 +85,7 @@ High scores and settings go into `/pinball/save`.
   the badge upright, with that side of the panel up. Best with a gamepad.
 
 Settings also has the options of the games: balls, the number of lines, music
-and colours, and for Fantasies the table angle and the scrolling.
+and colours, the table angle (not Dreams) and the scrolling (Fantasies).
 
 ## Build
 
@@ -95,4 +109,5 @@ GPL-3.0-or-later as a whole. The processor is from Fake86 (Mike Chambers), by
 way of [pbf-table](https://github.com/Spritetm/pbf-table) (Sprite_tm). The
 music player is after
 [Pinball Fantasies Encore](https://github.com/pedrocatalao/pinball-fantasies-encore)
-(Pedro Catalao). [LICENSE](LICENSE) has the details.
+(Pedro Catalao). [libxmp](https://github.com/libxmp/libxmp) plays the music of
+Epic Pinball. [LICENSE](LICENSE) has the details.
