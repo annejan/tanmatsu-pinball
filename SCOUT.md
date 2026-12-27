@@ -89,7 +89,7 @@ at most 4 frames a run over 60,000, when a table starts or ends.
 ## Not tested
 
 The badge's keys, a gamepad, the time from key to light, a high score typed on the badge.
-How it feels to play: no human has played it. The floppy version of 1994.
+The floppy version of 1994. Epic Pinball on the badge at all.
 
 ## Game files
 
