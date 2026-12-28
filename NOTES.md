@@ -164,6 +164,10 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 - The twelve tables of Fantasies and Dreams against v0.1.0, 45 s each with the
   same keys: the same pictures, sound and end state.
 
+Played by hand on the badge on 28 December 2026 (build 6): Jungle Pinball twice and
+Cyborgirl, with 59 to 60 pictures a second in play, no crash, two high scores saved. Also
+Stones N Bones and Party Land of Fantasies, at 60.
+
 ## Lessons for the skill
 
 - When the emulator fills one core, look at whether the game swaps pages. If it
