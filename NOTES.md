@@ -41,7 +41,11 @@ it. The translator prints each place where C++ may do calls in another order tha
 all of them were looked at. `illhost` and `pbapp` (host/) run it on a PC; with
 `-DSANITIZE=ON` each access to a list is checked.
 
-Not compared with the Go program or with the original game: only looked at.
+Compared with the Go program on 2026-12-28 (`tools/go2cpp/compare.go` and
+`illhost trace=<seed>`): keys by chance, and for each frame hashes of the video
+memory, the colours and the sound. In 6000 frames of each table all of them were
+the same. The one part that differs on purpose is the choice of letters with the
+flippers. Not compared with the original DOS program.
 
 ## Game files
 

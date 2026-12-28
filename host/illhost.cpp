@@ -3,8 +3,13 @@
 //
 // Pinball Illusions without the app, as fast as it goes:
 //   illhost <folder with ILLUSION.386> <output folder> <table> <frames> [high] [play] [every=<frames>]
+//           [trace=<seed>]
 // `play` starts a game and works the flippers. The output is a picture of the
 // whole table every so many frames, the sound, and a line with a checksum.
+// `trace` presses keys by chance and writes four numbers for each frame into
+// the file trace: hashes of the video memory, the colours and the sound, and
+// whether a game is on. tools/go2cpp/compare.go does the same with the Go
+// program, so the two files must be the same.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +26,43 @@ static bool                 play;
 static std::vector<uint8_t> pixels(0x40000);
 static std::vector<int16_t> sound;
 static uint64_t             check = 14695981039346656037ull;
+
+static FILE*    trace;
+static uint32_t chance;
+static int      traced;
+
+static uint64_t words(const void* p, size_t n) {
+    uint64_t h = 1;
+    for (; n >= 8; n -= 8, p = (const uint8_t*)p + 8) {
+        uint64_t w;
+        memcpy(&w, p, 8);
+        h = (h ^ w) * 1099511628211ull;
+    }
+    for (size_t i = 0; i < n; i++) {
+        h = (h ^ ((const uint8_t*)p)[i]) * 1099511628211ull;
+    }
+    return h;
+}
+
+static void trace_frame(const int16_t* block, int samples) {
+    static const uint8_t keys[8] = {0x2A, 0x36, 0x2A, 0x36, 0x1C, 0x39, 0x38, 0xB8};
+    static bool          held[8];
+    ill_video_t          v;
+    ill_video(&v);
+    const uint64_t out[4] = {words(pixels.data(), pixels.size()), words(v.dac, 768), words(block, (size_t)samples * 4),
+                             ill_no_game()};
+    fwrite(out, sizeof(out), 1, trace);
+    if (traced == 200 || traced == 210) {
+        ill_key(0x3B, traced == 200);
+    }
+    chance         = chance * 1664525 + 1013904223;
+    const uint32_t k = chance >> 16 & 7;
+    if (traced > 300 && chance >> 24 < 14) {
+        held[k] = !held[k];
+        ill_key(keys[k], held[k]);
+    }
+    traced++;
+}
 
 static void add(const void* p, size_t n) {
     for (size_t i = 0; i < n; i++) {
@@ -78,6 +120,10 @@ static bool frame() {
     const int samples = 44100 / ill_rate();
     sound.resize(sound.size() + (size_t)samples * 2);
     ill_sound(sound.data() + sound.size() - samples * 2, samples);
+    if (trace != NULL && (traced > 0 || ill_no_game())) {
+        trace_frame(sound.data() + sound.size() - samples * 2, samples);
+        return traced < most;
+    }
     if (play) {
         const int t = count % 97;
         if (count == 200) ill_key(0x3B, true);
@@ -111,6 +157,10 @@ int main(int argc, char** argv) {
         if (strncmp(argv[i], "every=", 6) == 0) {
             every = atoi(argv[i] + 6);
         }
+        if (strncmp(argv[i], "trace=", 6) == 0) {
+            chance = (uint32_t)atoi(argv[i] + 6);
+            trace  = fopen((out_dir + "/trace").c_str(), "wb");
+        }
     }
     s.table     = atoi(argv[3]);
     s.rate      = 44100;
@@ -131,6 +181,9 @@ int main(int argc, char** argv) {
     fwrite(h, 1, 44, f);
     fwrite(sound.data(), 1, bytes, f);
     fclose(f);
+    if (trace != NULL) {
+        fclose(trace);
+    }
     ill_counts_t c;
     ill_counts(&c);
     printf("table %d: result %d, %d frames, %u KB, check %016llx\n", s.table, (int)result, count, c.memory / 1024,
