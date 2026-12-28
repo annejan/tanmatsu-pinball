@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-FileCopyrightText: 2026 voobrazimoe
 # SPDX-License-Identifier: MIT
 #
 # Takes the files that the badge needs out of the CD image of the GOG release
@@ -7,7 +8,9 @@
 # Pinball Dreams Deluxe. Those of Dreams go into the folders DREAMS1 and
 # DREAMS2 of the output folder. Epic Pinball has no CD image: its files come
 # out of GOG's installer for Linux (a .sh file; it is read, not run) or out of a
-# folder with the installed game, and go into the folder EPIC.
+# folder with the installed game, and go into the folder EPIC. Pinball Illusions
+# keeps its files packed in ILLUSION.EXE; they go into the folder ILLUSION, with
+# the folders that they have in it.
 #   tools/extract_game.py <folder with the game, an image, or a .sh> <output folder> [--all]
 #
 # --all keeps every file of those folders of the CD. The program checks each file
@@ -169,6 +172,86 @@ def epic_files(source):
         z = zipfile.ZipFile(source)
         return {n.split("/")[-1].upper(): (lambda n=n: z.read(n)) for n in z.namelist() if n.split("/")[-1].upper() in EPIC}
     return {}
+
+
+class Illusions:
+    """The archive in ILLUSION.EXE, behind the DOS extender pMAX: the number of
+    files, the length of the list, then for each file its name (each byte turned
+    left by 3 bits, 0 at the end), place, size and packed size. After
+    tools/pmax.py of https://github.com/voobrazimoe/pinball-illusions-native
+    (66ea378, MIT licence)."""
+
+    START = 0x5C50
+
+    def __init__(self, path):
+        self.data = path.read_bytes()
+        count, _ = struct.unpack_from("<HH", self.data, self.START)
+        at, self.files = self.START + 4, {}
+        for _ in range(count):
+            end = self.data.index(0, at)
+            name = bytes((b >> 3 | b << 5) & 0xFF for b in self.data[at:end]).decode("latin1").replace("\\", "/")
+            self.files[name.upper()] = struct.unpack_from("<III", self.data, end + 1)
+            at = end + 13
+
+    def read(self, name):
+        place, size, packed = self.files[name]
+        at = self.START + place + 4
+        return self.unpack(self.data[at : at + packed], size)
+
+    @staticmethod
+    def unpack(packed, size):
+        """LZW with codes below 1F3Fh. An arithmetic coder codes them, for which all
+        codes of the dictionary are equally likely."""
+        word, top = 0xFFFFFFFF, 0x80000000
+        pieces, have, held = bytes(packed) + bytes(64), 0, 0
+        code, place = int.from_bytes(pieces[:4], "big"), 4
+        low, high, late = 0, word, False
+        out, words, last = bytearray(), [bytes([i]) for i in range(256)], None
+
+        def shift(n):
+            nonlocal code, low, high, place, have, held
+            while have < n:
+                held = held << 8 | pieces[place] if place < len(pieces) else held << 8
+                place += 1
+                have += 8
+            have -= n
+            code = (code << n | held >> have) & word
+            held &= (1 << have) - 1
+            low = low << n & word
+            high = (high << n | (1 << n) - 1) & word
+
+        while len(out) < size:
+            count = len(words) + (last is not None)
+            span = high - low + 1
+            symbol = ((code - low + 1) * count - 1) // span
+            high = low + (symbol + 1) * span // count - 1
+            low += symbol * span // count
+            while True:
+                same = 32 - (low ^ high).bit_length()
+                if same == 0:
+                    # The first bits differ. After them 1 in low and 0 in high say nothing yet.
+                    n = 31 - max((~low << 1 & word).bit_length(), (high << 1 & word).bit_length(), 0) + 1
+                    if n:
+                        late = True
+                        shift(n)
+                        code, low, high = code ^ top, low ^ top, high ^ top
+                    break
+                if late:
+                    shift(1)
+                    late = False
+                    continue
+                shift(same)
+                break
+            if last is None:
+                text = words[symbol]
+            else:
+                text = words[symbol] if symbol < len(words) else last + last[:1]
+                words.append(last + text[:1])
+            out += text
+            last = text
+            if len(words) >= 0x1F3F:
+                words, last = words[:256], None
+        return bytes(out[:size])
 
 
 def write(path, data, digest):
