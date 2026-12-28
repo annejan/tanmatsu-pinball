@@ -222,8 +222,13 @@ Stones N Bones and Party Land of Fantasies, at 60.
   launches the ball. On a PC the pictures equal those of the key, in one table of each game.
 - No nudge in a pause, nor in Illusions while no game runs or a name is typed. In Dreams a
   bump can take a letter of a name.
-- The thresholds, 8 and 4 m/s2, are a guess until somebody played with them. The log has a
-  line for each bump, and every 5 s the largest shake just after a key and at other times.
+- Played on the badge on 2026-12-28 (859f903, thresholds 8 and 4 m/s2, two games, 100 s,
+  60 pictures a second): 7 nudges with the hard setting, 5 with the light one. While nobody
+  bumped, keys shook the badge with 2.1 m/s2 at most. Bumps had peaks up to 18. With 8,
+  shakes of 6.3 to 7.9 gave no nudge, so the hard setting is 6 now; not played with yet.
+  One nudge of the light setting, 4.2, came 144 ms after a key: a bump or the key.
+- The log has a line for each bump, and every 5 s the largest shake just after a key and at
+  other times.
 
 ## Lessons for the skill
 

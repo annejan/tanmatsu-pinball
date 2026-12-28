@@ -90,8 +90,8 @@ typedef enum { VIEW_SCROLL, VIEW_TOP_LEFT, VIEW_TOP_RIGHT, VIEWS } view_t;
 
 static uint8_t balls, angle, scrolling = 1, music_off, high, mono, view, bumps;
 
-// m/s2, by the value of `bumps`
-static const float bump_threshold[] = {0, 8, 4};
+// m/s2, by the value of `bumps`. Flippers alone shake the badge with 2 at most.
+static const float bump_threshold[] = {0, 6, 4};
 
 typedef struct {
     const char* key;
