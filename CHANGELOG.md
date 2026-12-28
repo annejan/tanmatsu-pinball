@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released
+## 0.2.0
 
 - Epic Pinball: the thirteen tables of the Complete Collection, in the same app,
   with music, effects, both views and a list of high scores.

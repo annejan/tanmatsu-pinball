@@ -8,16 +8,17 @@ runs the games' own DOS programs on a small emulated PC.
 - **Pinball Dreams Deluxe:** Ignition, Steel Wheel, Beat Box and Nightmare of
   Pinball Dreams, and Neptune, Safari, Revenge of the Robot Warriors and Stall
   Turn of Pinball Dreams 2.
-
 - **Epic Pinball** (Epic MegaGames, 1993): Super Android, Pot of Gold, Excalibur,
   Crash and Burn, Magic, Jungle Pinball, Deep Sea, Enigma, Cyborgirl, Pangaea,
-  Space Journey, Toy Factory, African Safari. New, not in a release yet.
+  Space Journey, Toy Factory, African Safari. New in 0.2.0.
 
 One of the games is enough. The menu shows what is on the card.
 
-**Status:** version 0.1.0. It runs on the badge: Fantasies at 60 pictures a
-second, Dreams at 60 to 70. Scripts and a person played it there. It is new:
-tell us what does not work.
+**Status:** version 0.2.0. It runs on the badge: Fantasies and Epic Pinball at
+about 60 pictures a second, Dreams at 60 to 70. Scripts and a person played it
+there. Of Epic Pinball's thirteen tables, seven have run on a PC only: Excalibur,
+Crash and Burn, Magic, Enigma, Pangaea, Space Journey and African Safari. It is
+new: tell us what does not work.
 
 You need the files of the games. The app and this repository contain no game
 data.
