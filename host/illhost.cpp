@@ -52,8 +52,8 @@ static void trace_frame(const int16_t* block, int samples) {
     const uint64_t out[4] = {words(pixels.data(), pixels.size()), words(v.dac, 768), words(block, (size_t)samples * 4),
                              ill_no_game()};
     fwrite(out, sizeof(out), 1, trace);
-    if (traced == 200 || traced == 210) {
-        ill_key(0x3B, traced == 200);
+    if (traced % 1000 == 200 || traced % 1000 == 210) {  // a new game, when none is on
+        ill_key(0x3B, traced % 1000 == 200);
     }
     chance         = chance * 1664525 + 1013904223;
     const uint32_t k = chance >> 16 & 7;

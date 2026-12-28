@@ -43,9 +43,10 @@ all of them were looked at. `illhost` and `pbapp` (host/) run it on a PC; with
 
 Compared with the Go program on 2026-12-28 (`tools/go2cpp/compare.go` and
 `illhost trace=<seed>`): keys by chance, and for each frame hashes of the video
-memory, the colours and the sound. In 6000 frames of each table all of them were
-the same. The one part that differs on purpose is the choice of letters with the
-flippers. Not compared with the original DOS program.
+memory, the colours and the sound. In 120,000 frames of each table, a third of
+them with 350 lines and a new game every 1000 frames, all of them were the same.
+The one part that differs on purpose is the choice of letters with the flippers.
+Not compared with the original DOS program.
 
 ## Game files
 

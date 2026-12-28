@@ -80,8 +80,8 @@ func main() {
 		}
 		out := []uint64{words(1, pixels), words(1, m.VGA.DAC[:]), words(1, s), map[bool]uint64{true: 1}[m.State() == 1]}
 		binary.Write(w, binary.LittleEndian, out)
-		if count == 200 || count == 210 {
-			m.Key(0x3B, count == 200)
+		if count%1000 == 200 || count%1000 == 210 { // a new game, when none is on
+			m.Key(0x3B, count%1000 == 200)
 		}
 		r = r*1664525 + 1013904223
 		if k := r >> 16 & 7; count > 300 && r>>24 < 14 {
