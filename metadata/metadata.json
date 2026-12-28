@@ -1,6 +1,6 @@
 {
   "name": "Pinball Fantasies - Dreams - Epic",
-  "description": "The tables of Pinball Fantasies and Pinball Dreams Deluxe and Epic Pinball. Scrolling view or the whole table with the badge upright. Keyboard or USB gamepad. Bring your own data - put the files of the GOG releases in /pinball on the SD card. See the README.",
+  "description": "The tables of Pinball Fantasies and Pinball Dreams and Epic Pinball. Scrolling view or the whole table with the badge upright. Keyboard or USB gamepad. Bring your own data - put the files of the GOG releases in /pinball on the SD card. See the README.",
   "repository_url": "https://github.com/annejan/tanmatsu-pinball",
   "categories": [
     "games"
