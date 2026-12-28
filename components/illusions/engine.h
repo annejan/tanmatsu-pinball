@@ -54,6 +54,9 @@ ill_result_t ill_play(const ill_start_t* start);
 // These are for the callbacks and, the sound, for its task with the lock held.
 int  ill_rate(void);  // frames a second
 void ill_key(uint8_t code, bool down);  // scancode; 0x80 more for extended keys
+// The table waits for the letters of a name. Besides the letters' own keys, the
+// flippers choose one here, and Enter or the space bar takes it.
+bool ill_typing(void);
 bool ill_no_game(void);  // the table waits for a game to start
 void ill_sound(int16_t* out, int frames);
 

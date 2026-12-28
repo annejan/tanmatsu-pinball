@@ -816,56 +816,6 @@ void Game::newScore(uint32_t e, int below, uint16_t high, uint32_t low) {
     g->typeName();
 }
 
-// typeName lets the player type three letters. Enter ends it at once.
-void Game::typeName() {
-    Game* const g = this;
-    constexpr int letters = 3;
-    g->p16(nameLength, 0);
-    for (uint32_t i = 0; i < uint32_t(3); i++) {
-        g->p8(uint32_t(nameTyped + i), ' ');
-    }
-    const auto ask = [&]() {
-        g->clearDisplay();
-        g->print(textEnter);
-        g->print(textEnterName);
-    };
-    ask();
-    g->p8(keyTyped, 0);
-    while (g->d16(nameLength) < letters) {
-        g->print(textName);
-        {
-            uint16_t n = g->d16(nameLength);
-            if (g->pressed(keyDelete) && (n != 0)) {
-                g->p16(nameLength, uint16_t(n - 1));
-                g->p32(regBall, nameTyped);
-                g->p8(uint32_t(nameTyped + uint32_t(n)) - 1, ' ');
-            }
-        }
-        if (g->pressed(launchKey)) {
-            return;
-        }
-        {
-            uint8_t c = g->d8(keyTyped);
-            if (c != 0) {
-                {
-                    uint8_t letter = g->d8(uint32_t(nameKeys + uint32_t(c)));
-                    if (uint8_t(letter & 0x80) == 0) {
-                        uint16_t n = g->d16(nameLength);
-                        g->p32(regBall, nameTyped);
-                        g->p8(uint32_t(nameTyped + uint32_t(n)), letter);
-                        g->p16(nameLength, uint16_t(n + 1));
-                    }
-                }
-            }
-        }
-        g->p8(keyTyped, 0);
-        g->nameWait(1);
-        ask();
-    }
-    g->print(textName);
-    g->nameWait(g->frames(3));
-}
-
 void Game::nameWait(uint16_t frames) {
     Game* const g = this;
     g->p16(nameFrames, frames);

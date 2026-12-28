@@ -26,6 +26,7 @@ uint16_t big16(uint32_t a) const { return (uint16_t)__builtin_bswap16(d16(a)); }
 uint32_t big32(uint32_t a) const { return __builtin_bswap32(d32(a)); }
 
 void run(uint32_t address);
+void typeName();
 void driver(uint32_t function);
 void loadDriver(uint32_t name, uint32_t file, uint32_t entry);
 Module module(bool* ok);

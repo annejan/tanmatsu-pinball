@@ -23,6 +23,26 @@
 | Tasks | game on core 0; sound, input and display on core 1 | as in the sibling ports |
 | Menu | our own | `INTRO.PRG` is a program of its own |
 
+## Pinball Illusions
+
+| What | Choice | Why |
+|---|---|---|
+| Engine | the tables of `pinball-illusions-native` (Go, 66ea378, MIT), translated to C++ by `tools/go2cpp` | a 386 with a DOS extender is too slow here (SCOUT.md), and Go has no port for the P4 |
+| Around it | `engine.cpp`, by hand: memory, the extender's services, video registers, frames | the Go one is for a PC with a window |
+| Start | the table itself; no intro, no menu, no options screen of the game | this app has a menu |
+| Music | the modules, not the CD's tracks | the same pieces, and no 40 MB of OGG |
+| Files | the app unpacks `ILLUSION.EXE` or the CD image itself | one file to copy |
+| Leaving | the callbacks of a frame return false and `longjmp` goes back to `ill_play()` | the game's loops are deep inside; the lists of the C++ side are in a chain and are freed after it |
+| Letters of a name | also with the flippers, then Enter or space | a gamepad has no letters |
+| Speed of the balls | counted in frames, as in the others | 60 Hz with 240 lines, 70 Hz with 350 |
+
+`components/illusions/gen` is made by `tools/go2cpp/translate.sh <clone>`: do not edit
+it. The translator prints each place where C++ may do calls in another order than Go;
+all of them were looked at. `illhost` and `pbapp` (host/) run it on a PC; with
+`-DSANITIZE=ON` each access to a list is checked.
+
+Not compared with the Go program or with the original game: only looked at.
+
 ## Game files
 
 Fantasies, in `/sd/pinball`: these eight, or `game.gog` of the GOG release (SHA-256

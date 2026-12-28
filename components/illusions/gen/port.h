@@ -1407,7 +1407,6 @@ struct Game {
     void showRecords();
     void names();
     void newScore(uint32_t e, int below, uint16_t high, uint32_t low);
-    void typeName();
     void nameWait(uint16_t frames);
     void targets();
     void redrawTarget();

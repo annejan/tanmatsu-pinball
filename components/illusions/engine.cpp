@@ -60,6 +60,7 @@ struct Engine {
     } music;
     bool change, again;
     int  rest;
+    bool typing;  // a name
 
     uint8_t highs[ILL_HIGHS_SIZE];
     jmp_buf out;
@@ -521,6 +522,46 @@ Module Game::module(bool* ok) {
     return Module{this, base, *ok ? at->second : nullptr};
 }
 
+// Lets the player type three letters. Enter ends it at once. A letter that was
+// chosen and not taken yet stands in the name already.
+void Game::typeName() {
+    constexpr uint16_t LETTERS = 3;
+    p16(nameLength, 0);
+    memset(&mem[nameTyped], ' ', LETTERS);
+    const auto ask = [this] {
+        clearDisplay();
+        print(textEnter);
+        print(textEnterName);
+    };
+    ask();
+    p8(keyTyped, 0);
+    e->typing = true;
+    while (d16(nameLength) < LETTERS) {
+        const uint16_t n = d16(nameLength);
+        print(textName);
+        if (pressed(keyDelete) && n != 0) {
+            p8(nameTyped + n, ' ');
+            p16(nameLength, n - 1);
+            p8(nameTyped + n - 1, ' ');
+        } else if (pressed(launchKey)) {
+            e->typing = false;
+            return;
+        } else if (const uint8_t key = d8(keyTyped); key != 0) {
+            const uint8_t letter = d8(nameKeys + key);
+            if ((letter & 0x80) == 0) {
+                p8(nameTyped + n, letter);
+                p16(nameLength, n + 1);
+            }
+        }
+        p8(keyTyped, 0);
+        nameWait(1);
+        ask();
+    }
+    e->typing = false;
+    print(textName);
+    nameWait(frames(3));
+}
+
 // Runs the routine that the program has at an address.
 void Game::run(uint32_t address) {
     const auto at = std::lower_bound(e->routines.begin(), e->routines.end(), address,
@@ -663,26 +704,48 @@ ill_result_t ill_play(const ill_start_t* start) {
     }
     counts.memory          = e->most;
     sound::Driver* const d = e->sound;
-    start->lock();
+    Engine* const        was = e;
+    start->lock();  // the sound's task looks at these
     e->sound = nullptr;
+    e        = nullptr;
     start->unlock();
     if (d != nullptr) {
         sound::unload(d, 0);
         sound::unload(d, 1);
         delete d;
     }
-    free(e->memory);
-    delete e;
-    e = nullptr;
+    free(was->memory);
+    delete was;
     go::give_all();
     return result;
 }
 
 int ill_rate(void) { return (e->c.Video.misc & 0xC0) == 0xC0 ? 60 : 70; }
 
+bool ill_typing(void) { return e->typing && e->g.d16(nameLength) < 3; }
+
+// The keys that choose a letter. False: not one of them
+static bool choose(uint8_t code) {
+    static const char letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    constexpr int     COUNT = sizeof(letters) - 1;
+    Game&             g     = e->g;
+    const uint16_t    n     = g.d16(nameLength);
+    uint8_t&          now   = g.mem[nameTyped + n];
+    if (code == 0x2A || code == 0x36) {
+        const char* const at = strchr(letters, now);
+        now = (uint8_t)letters[((at != nullptr ? at - letters : 0) + (code == 0x36 ? 1 : COUNT - 1)) % COUNT];
+        return true;
+    }
+    if ((code == 0x1C || code == 0x39) && now != ' ') {
+        g.p16(nameLength, n + 1);
+        return true;
+    }
+    return false;
+}
+
 void ill_key(uint8_t code, bool down) {
     Game& g = e->g;
-    if (e->vector_at != tableKeys) {
+    if (e->vector_at != tableKeys || (down && ill_typing() && choose(code))) {
         return;
     }
     if (!down) {

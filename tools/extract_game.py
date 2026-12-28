@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: MIT
 #
 # Takes the files that the badge needs out of the CD image of the GOG release
-# (game.gog, a raw image with 2352 bytes a sector) of Pinball Fantasies or of
-# Pinball Dreams Deluxe. Those of Dreams go into the folders DREAMS1 and
+# (game.gog, a raw image with 2352 bytes a sector) of Pinball Fantasies, Pinball
+# Dreams Deluxe or Pinball Illusions. Those of Dreams go into the folders DREAMS1 and
 # DREAMS2 of the output folder. Epic Pinball has no CD image: its files come
 # out of GOG's installer for Linux (a .sh file; it is read, not run) or out of a
 # folder with the installed game, and go into the folder EPIC. Pinball Illusions
@@ -111,6 +111,98 @@ EPIC = {
     "SONG13.PSM": "93bfcfb3106844a57015c52605186cbaa2904b1915b9279e7d24cccec95eec70",
     "SFX13.PIN": "8fd5b483bc021cb8f04166305c3bd24da035aaffc9e457f5004f90a56bb6314f",
 }
+# From ILLUSION.EXE, with the folders that they have in it. The badge can read that
+# file too; it is six times as large.
+ILLUSIONS = {
+    "DATA/MISC/FLIPDAT1.M": "0ac261cd516cbb80fa560f458c291eb9ca5d29780ab5e965a0f24647cbb643ed",
+    "DATA/MISC/FONT1A.M": "e7806b5a4294e975eb74792c51aa11b4b044559e8a8314e206ee9be17ddc1ddf",
+    "DATA/MISC/FONT1B.M": "e8c289ac5540ba08027bb075b5bde87915c648dcf83832b3c3f6d21931e53a4c",
+    "DATA/MISC/FONT2A.M": "f686855192d754bb27c279942d96372eec52cab286cbe8cf86aeed074306c814",
+    "DATA/MISC/FONT2B.M": "56e410e0540affb61f6cd1f4cdc93f31c02cc2f5d0e3d3a6352b1cf7b9b4e2d2",
+    "DATA/MISC/FONT3.M": "df1c80dd2b05ea3ef9854cbe793c3a1542e34572c2b812c36e6200342feda68b",
+    "DATA/S001/ANGLE1": "8379bc2a15a2e986400b06e18bd19eff4fd43b9d525cc446eb8cb096f86187eb",
+    "DATA/S001/ANGLE2": "5fd4fc717a1ffcd783e9b141ab949e27107c43319805b450e0baadcaab2d9161",
+    "DATA/S001/ANIMS/ALLANIMS.MGL": "9750bea149689c18d5b82ff7ae86d8fe0f12258d58b417121d540f213737465f",
+    "DATA/S001/HIDE1.M": "d0b607d877aec15cfdd7b5cc69121f63a0eae838c0b06b13b296443eba4334c8",
+    "DATA/S001/HIDE2.M": "a571a217bef07622b0a1d7008b1182415420f8cb5c7e73d3d99d02aef25e0347",
+    "DATA/S001/LINK1": "cf5bb7d371134b847efd51d85698c7e7c6969380532471385692015a7c6d6cb0",
+    "DATA/S001/LINK2": "0615d26e83ab2b1ebac7f892ac773091eaa27126fb9cfa82539797956f0cbe99",
+    "DATA/S001/MASK1": "180d7c72eeadbdd51d7a5ddcb188d2021b646fef6659e313eef233f1e565ddde",
+    "DATA/S001/MASK2": "996d95f9f705dc6cb53459c5365343eca5129b6888cc0cdd691e383c19ec139b",
+    "DATA/S001/MASKS/DROPS.MGL": "28ac7599ce89313f69edf1352f1f92bebd8d453b8405ef13dbfd58ba8d92c5a3",
+    "DATA/S001/MASKS/LIGHTS.MGL": "7f493b4a3ea15179de0363a4ec5ef22b0a283822dee7136915e94cd01b65e92b",
+    "DATA/S001/MASKS/MASKS.MGL": "8c09b548c2eb76fffbf39f2feef7943c92e4c77665a41485a2db701c24c9b50f",
+    "DATA/S001/MUSIC.MOD": "d99d6156830e16678437fad91f13adf1f62be9b398fd1879920bd1012b3f2961",
+    "DATA/S001/MUSIC2.MOD": "251ccf13f5bae9f0e0da60fb9b2b21516e037ec5e265fcfef82098f9237e9839",
+    "DATA/S001/PIXELS1": "1398e3538da362c9cb56a132adb5c10674a970819f0e6bf822bc0213b3803e2d",
+    "DATA/S001/PIXELS2": "6afaaa0eb259245f137257fe586dba9994d869942dd015b21d67b0bcd8d0a5c4",
+    "DATA/S001/SPECIAL/VM_DATA.MGL": "82131f4eeca6e25ac2d8b9b5592cef74f3c9250acb66520c47fa932eb30006c4",
+    "DATA/S001/STAGE.C": "bd782b6d3b45b89d4848a4c79bac93147f8aad52dfbb82640fdfe787e69ac8cb",
+    "DATA/S001/STAGE.M": "dcf8ff15883d726017e3b1982585cde847c3b99bfdc880159fa62db67f69ced2",
+    "DATA/S002/ANGLE1": "9159530f0aa0e196e119ef803025f16fca390f1c51eddbfb0c8da3f2beb93906",
+    "DATA/S002/ANGLE2": "b90698cfd1b98cd9e4e82dc4c579b062e6ada90d835855abf596bac706fc8635",
+    "DATA/S002/ANIMS/ALLANIMS.MGL": "b62028160c1a5846318b6d897ac755703f0c8b4ce6807af4183e3d9d8d43d6c8",
+    "DATA/S002/HIDE1.M": "c1c497f568d79b57879664e18f7444cd69968068a258173ff2364fd890731e30",
+    "DATA/S002/HIDE2.M": "7d4b67974e6d7055b9c15e169259ac76a8a6b297b6fa31cc529fa9afaf00a8cc",
+    "DATA/S002/LINK1": "0f3bedf35d9577b00cf37f6152b709b772ecb01d7ffc4638d345e43d886eabd0",
+    "DATA/S002/LINK2": "d7e5175993eee5dfe47a2b96b7a76f8dbaef9d40c1cb21fcdab50197dc8dfcae",
+    "DATA/S002/MASK1": "ce82b06b430801aa7749ad567ea61f4049a61f363a3d28c96782ecd4ae3f0096",
+    "DATA/S002/MASK2": "8bcea5141e8f7d94fb74f66aa51a1d222deec8fd6af7b1455a51cf6ce38f73f5",
+    "DATA/S002/MASKS/DROPS.MGL": "7954e6792ddf4e07955559c4f375d10a126d72fd56d566cb470d86c78a5984ff",
+    "DATA/S002/MASKS/LIGHTS.MGL": "b9a78be08125c27ed94948160d953d0d4dedd356f2f426a7f67eb853104d44b1",
+    "DATA/S002/MUSIC.MOD": "05951ceb5e0bc9ffbb973256ae8dd9bae0dd9c550418e6fb04910e7b889cf9a7",
+    "DATA/S002/MUSIC2.MOD": "678855bd508bc9ba6221730d6abf83c801639a950a3a5a9ec90ac6f89a936fc1",
+    "DATA/S002/PIXELS1": "e6018f985549b2d1862e1faa239b539ec4c0ceee3cd752ac025bac6f1635ca6d",
+    "DATA/S002/PIXELS2": "850d9452932111be843fcc64c2605b3fd9b9a769a6760bfd2f6c01e241ade444",
+    "DATA/S002/SPECIAL/VM_DATA.MGL": "78b29549b611332264250b486ae6503c023715fbb94a349bc9cea652f86a6c48",
+    "DATA/S002/STAGE.C": "5ffa1dc3a6a3954b1ac21bf99757e5f0c57e1b31740497fbfb59770377954812",
+    "DATA/S002/STAGE.M": "e204fdd87345001c7f890e37a239203b0b232f2ce46e0cf791b6b3c3c866397a",
+    "DATA/S003/ANGLE1": "26728f61c7a84348399a506fe9eb8549e2796d82201a981a457710ec68d96457",
+    "DATA/S003/ANGLE2": "b034675bda8ef52ddd7edcaf3b14501630b668611db175d4dc5ed29d93facea8",
+    "DATA/S003/ANIMS/ALLANIMS.MGL": "1f11ae885a7fccd6f6689eb90ce39a44d67cb27c8ef713fad238f023180281a2",
+    "DATA/S003/HIDE1.M": "e2c80574df48b2c40d85c8ffb4328c520ef182166ed095eea8a9655eeed592ed",
+    "DATA/S003/HIDE2.M": "c72c6651c3ee4e7a11731edf4993aaf2e5014e7f26ac3f9a92046b15f05d8326",
+    "DATA/S003/LINK1": "231e1e3fd59a725d6f42e469ea38b978aafd0b5f2a0b706d7b56e963d63d3df2",
+    "DATA/S003/LINK2": "72b02234d3b6ec835e1d09fc63dba307874feaaac864275e262b924454ad9778",
+    "DATA/S003/MASK1": "8f09b54e0a711310b8bb880f93c8f8be824a507f08aa74e260633bf0bc703088",
+    "DATA/S003/MASK2": "02fb49111d8cfb0670ee37030bf077b3621d72836d7b54787c2ccd3804f50dd7",
+    "DATA/S003/MASKS/DROPS.MGL": "ba705a6ffe81c96c492af96d8e2944e81ddbcec4ecb36ebfa29b9a3122281a43",
+    "DATA/S003/MASKS/LIGHTS.MGL": "ba1a61b96f188d4b0360fc36dfcb3bfa090898a16f38d91bd1f613b90ec2b68b",
+    "DATA/S003/MASKS/MASKS.MGL": "d21500b1121bdf2959f48c91fb421ee89d2ded8d1f4e97d1f0a0d711b4505b7c",
+    "DATA/S003/MUSIC.MOD": "21bdea07ece36096664db4968fa4c6d44abf698f2da1e3228d6b2e43130ecb12",
+    "DATA/S003/MUSIC2.MOD": "5df0ab5557de7e503502c280ba04c091d8800fda213b872c1b9e98a6d2881c6f",
+    "DATA/S003/PIXELS1": "184d24d954a276af225130b60886b1b2a08dfec825d1a14411e65a2c1581e1da",
+    "DATA/S003/PIXELS2": "4f96907b4cb2501d3799be7ab568d4e8732706afe729c571c6b89a10ab0d7efa",
+    "DATA/S003/STAGE.C": "15151f433d10454231f6dd5c1149fd03cf62a5ed098703106a15f03f2565e527",
+    "DATA/S003/STAGE.M": "a7650c2d310454a9e4d51b25236892e1eae771d4d56cf8a9108cec387932f434",
+    "DATA/S004/ANGLE1": "286f6e595e878b78b4564dc918a52f22952703eee643ca142d81506c13700cff",
+    "DATA/S004/ANGLE2": "f6e65dcabc38bc4b1271c32d320f8047768af8d6a81a33440600f2b682b40933",
+    "DATA/S004/ANIMS/ALLANIMS.MGL": "fa691b995dcdc106583819e0dcc6d1ec6fd448bc98b99ce37c036ed10d125a41",
+    "DATA/S004/HIDE1.M": "e79cf326e6de72cfe08640ecf06e10a0253c6f38c6c4d4288527f606ef72d587",
+    "DATA/S004/HIDE2.M": "1349172e80dbeab9de48e3f953d5f32769e7a70356e716bf52927b96965c1612",
+    "DATA/S004/LINK1": "db3ca4d76937267ed8d507311e43332deefebb692075ae3e8069c3580cfaf788",
+    "DATA/S004/LINK2": "a97a09a1ae3379567535c6bdb4d5c2ed5a3368f3c262521ffad96116907454a8",
+    "DATA/S004/MASK1": "c7780dc4908cdf62ed647fe262cc22c73bc5e44ca85ed04ec9bae17d2a1e0c9f",
+    "DATA/S004/MASK2": "e28431ff8152233093028a5df178ec1d2d923048de48b6854581297772108cbf",
+    "DATA/S004/MASKS/DROPS.MGL": "c2267f65d03537e3c694066bd9854dde2f0c062aa542f15507afdf01fc64ed21",
+    "DATA/S004/MASKS/LIGHTS.MGL": "49aa05191dbced8949cafc18370a99a014aeaf88124427cb7ab0a0f6d3220744",
+    "DATA/S004/MASKS/MASKS.MGL": "9b61ec298028ac747fcb8316ed26506a1b0311a88688280d4cd9ce5c8a164fa9",
+    "DATA/S004/MUSIC.MOD": "c55858de3a6a8fa614b3926e5d6fe40fbf6bf608c5436a876616c8a80d940f05",
+    "DATA/S004/PIXELS1": "423c9fd4b2e54f153a49dbaaa81124a1aefc247c40cd7b315ce081134586e6e9",
+    "DATA/S004/PIXELS2": "c9112f83246a8b2d77dd4e017bf84be84978d77c1829046780aa0d3059bc18b4",
+    "DATA/S004/SPECIAL/VM_DATA.MGL": "2c16f9c181b00131e6ddd17143c4d7af82c5c54b50f910877bdc1084c2ae1b83",
+    "DATA/S004/STAGE.C": "4c4492a6e2eecca79a721819fdba1cbc5aabce96c7f7cef326c9d2568f2da6c9",
+    "DATA/S004/STAGE.M": "ad55c7f7543214b9b1ea2c65361f44ded5cdbba82cb99c4b2ae3eb767e3c1097",
+    "ILLUSION.386": "5932e424de4f82cb7a0d55261b791c0f2d3391d1a18b4e77a104da36806667b8",
+    "SOURCE/T001.BPC": "120a4e1fe17e210491f0585da80cad001385d85d1c0abd5bddacc42190d7c4d1",
+    "SOURCE/T001.REL": "87f076869baf1bbbf2611db05991795aff47f4774fa55965fc4bcbd0300136eb",
+    "SOURCE/T002.BPC": "5e45b09055789299f01bdc53d622c0ea679a3d101224ade8bd1156283fb7245b",
+    "SOURCE/T002.REL": "b1ca9163caba5bc0f353322d6249a79963f5d60354ddb1a2af5388f36c14cc3a",
+    "SOURCE/T003.BPC": "abc062463827e4150646df9df7616426e4c85d281fadfdca878c1ed40d33ae65",
+    "SOURCE/T003.REL": "14803d810fcf2732d88eebf53a7fb2ec271fd335f3235743754c4f849cb9c241",
+    "SOURCE/T004.BPC": "138ee8e9570fd450e55d58789915853d14cdfc4b10e398d29ecc5218e86ae85f",
+    "SOURCE/T004.REL": "30ac5859a4efc6d1d131e1dd8709e853c0a7b31effceb65384e060d0b1b61b53",
+}
 # The file to look for, the folder to write, the files with their hashes
 SETS = [("TABLE1.PRG", "", FANTASIES), ("PD.EXE", "DREAMS1", DREAMS1), ("PD2.EXE", "DREAMS2", DREAMS2)]
 
@@ -155,6 +247,8 @@ class Image:
 
 
 def find(image, folder, name):
+    if name in folder:
+        return folder
     for key, (first, length, is_folder) in folder.items():
         if is_folder:
             inside = image.folder(first, length)
@@ -183,8 +277,8 @@ class Illusions:
 
     START = 0x5C50
 
-    def __init__(self, path):
-        self.data = path.read_bytes()
+    def __init__(self, data):
+        self.data = data
         count, _ = struct.unpack_from("<HH", self.data, self.START)
         at, self.files = self.START + 4, {}
         for _ in range(count):
@@ -257,9 +351,18 @@ class Illusions:
 def write(path, data, digest):
     """Writes a file and says whether it is the known one."""
     same = digest in (None, hashlib.sha256(data).hexdigest())
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     print(f"{path.name:12} {len(data):8}  {'ok' if same else 'NOT the file of the GOG release'}")
     return same
+
+
+def write_illusions(program, out):
+    archive = Illusions(program)
+    good = [write(out / name, archive.read(name), ILLUSIONS[name]) for name in ILLUSIONS if name in archive.files]
+    if len(good) != len(ILLUSIONS):
+        print("missing:", *(name for name in ILLUSIONS if name not in archive.files))
+    raise SystemExit(0 if all(good) and len(good) == len(ILLUSIONS) else 1)
 
 
 def main():
@@ -275,11 +378,17 @@ def main():
         if missing:
             print("missing:", *missing)
         raise SystemExit(0 if all(good) and not missing else 1)
+    program = source / "ILLUSION.EXE" if source.is_dir() else source
+    if program.name.upper() == "ILLUSION.EXE" and program.is_file():
+        write_illusions(program.read_bytes(), out / "ILLUSION")
     if source.is_dir():
         source = source / "game.gog"
     if not source.is_file():
         raise SystemExit(f"{source}: no such file")
     image = Image(source)
+    files = find(image, image.root(), "ILLUSION.EXE")
+    if files is not None:
+        write_illusions(image.read(*files["ILLUSION.EXE"][:2]), out / "ILLUSION")
     bad, found = 0, False
     for program, folder, needed in SETS:
         files = find(image, image.root(), program)
