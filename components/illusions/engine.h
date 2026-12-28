@@ -54,7 +54,7 @@ ill_result_t ill_play(const ill_start_t* start);
 // These are for the callbacks and, the sound, for its task with the lock held.
 int  ill_rate(void);  // frames a second
 void ill_key(uint8_t code, bool down);  // scancode; 0x80 more for extended keys
-bool ill_joining(void);  // players can still join
+bool ill_no_game(void);  // the table waits for a game to start
 void ill_sound(int16_t* out, int frames);
 
 // NULL: they did not change since the last call

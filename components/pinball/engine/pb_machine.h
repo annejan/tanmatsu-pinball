@@ -18,6 +18,7 @@ typedef enum {
     PB_DREAMS1,    // DREAMS1/PD.EXE, four tables
     PB_DREAMS2,    // DREAMS2/PD2.EXE, four more by Spidersoft
     PB_EPIC,       // Epic Pinball, a program for each table: EP1.EXE to EP13.EXE
+    PB_ILLUSIONS,  // not for this machine: components/illusions
 } pb_game_t;
 
 // The six bytes of PINBALL.CFG of Pinball Fantasies. For Dreams they are put
@@ -55,6 +56,7 @@ size_t pb_highs_size(pb_game_t game);
 
 // Memory of the machine: 640 KB and the card's 256 KB. False: none left.
 bool pb_machine_init(void* (*allocate)(size_t bytes));
+uint32_t* pb_machine_vram(void);  // the card's, for a game that is not on this machine
 bool pb_machine_start(const pb_start_t* start);
 void pb_machine_end(void);
 

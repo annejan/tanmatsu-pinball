@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define PBP_AUDIO_RATE 44100
-#define PBP_MAX_W      609
+#define PBP_MAX_W      632
 #define PBP_MAX_H      400
 
 typedef enum { PBP_KEY, PBP_QUIT } pbp_event_type_t;

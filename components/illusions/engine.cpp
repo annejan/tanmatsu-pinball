@@ -697,13 +697,7 @@ void ill_key(uint8_t code, bool down) {
     g.p8(LAST_KEY2, code & 0x7F);
 }
 
-bool ill_joining(void) {
-    if (!e->ready) {
-        return false;
-    }
-    const uint16_t state = e->g.d16(GAME_STATE);
-    return state == stateAttract || (state == stateServe && e->g.d8(e->g.vars() + canJoin) != 0);
-}
+bool ill_no_game(void) { return e->ready && e->g.d16(GAME_STATE) == stateAttract; }
 
 void ill_sound(int16_t* out, int frames) {
     if (e == nullptr || e->sound == nullptr) {

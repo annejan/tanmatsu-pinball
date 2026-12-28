@@ -20,6 +20,7 @@ set(PB_ENGINE_SRCS
 
 set(PB_APP_SRCS
     ${PB_DIR}/port/pb_app.c
+    ${PB_DIR}/port/pb_archive.c
     ${PB_DIR}/port/pb_files.c
     ${PB_DIR}/port/pb_script.c
 )

@@ -156,7 +156,7 @@ static void close_file(void) {
 }
 
 size_t pb_highs_size(pb_game_t game) {
-    return game == PB_FANTASIES || game == PB_EPIC ? 64 : 144;
+    return game == PB_ILLUSIONS ? 50 : game == PB_FANTASIES || game == PB_EPIC ? 64 : 144;
 }
 
 // The 13 bytes that the menu of Dreams writes to DDPCOPTN.BIN: balls (1:
@@ -881,6 +881,10 @@ bool pb_machine_init(void* (*allocate)(size_t bytes)) {
         m.vram = allocate(PB_VGA_WORDS * 4);
     }
     return pb_ram != NULL && m.vram != NULL;
+}
+
+uint32_t* pb_machine_vram(void) {
+    return m.vram;
 }
 
 void pb_machine_host(const pb_host_t* h) {

@@ -53,7 +53,7 @@ target_link_libraries(illhost PRIVATE illusions)
 add_executable(pbapp host_app.c ${PB_APP_SRCS})
 target_include_directories(pbapp PRIVATE ${PB_DIR}/port)
 target_compile_options(pbapp PRIVATE -Wall -Wextra)
-target_link_libraries(pbapp PRIVATE engine)
+target_link_libraries(pbapp PRIVATE engine illusions)
 
 enable_testing()
 add_executable(cpudiff cpudiff.cpp oracle/Cpu.cpp ${changed}/cpu.c)
