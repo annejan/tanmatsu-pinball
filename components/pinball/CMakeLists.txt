@@ -14,7 +14,7 @@ endif()
 
 idf_component_register(
     SRCS ${PB_ENGINE_SRCS} ${PB_CHANGED_SRCS} ${PB_APP_SRCS}
-         port/pb_input.c port/pb_tanmatsu.c port/usb_mouse.c
+         port/pb_bump.c port/pb_input.c port/pb_tanmatsu.c port/usb_mouse.c
     INCLUDE_DIRS port
     PRIV_INCLUDE_DIRS engine ${changed}
     PRIV_REQUIRES esp_timer esp_pm badge-bsp libxmp illusions

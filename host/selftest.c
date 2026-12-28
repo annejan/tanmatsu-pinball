@@ -9,6 +9,7 @@
 
 #include "cpu_addr_space.h"
 #include "pb_archive.h"
+#include "pb_bump.h"
 #include "pb_files.h"
 #include "pb_epic_sound.h"
 #include "pb_machine.h"
@@ -346,11 +347,34 @@ static void files(void) {
     free(table);
 }
 
+// Seconds of samples with the badge at a slant; a push of `size` for 30 ms at 1 s,
+// and the swing back after it. Returns the bumps.
+static int bumps(float size, float turn) {
+    pb_bump_t b;
+    int       n = 0;
+    pb_bump_reset(&b);
+    for (int i = 0; i < 3 * PB_BUMP_RATE; i++) {
+        const float push = i >= 100 && i < 103 ? size : i >= 103 && i < 106 ? -size : 0;
+        const float held = 6 + turn * (float)i / PB_BUMP_RATE;  // gravity along the panel
+        n += pb_bump_sample(&b, push + (i % 2 ? 0.1f : -0.1f), held, 8);
+    }
+    return n;
+}
+
+static void bump(void) {
+    CHECK(bumps(0, 0) == 0);
+    CHECK(bumps(6, 0) == 0);
+    CHECK(bumps(12, 0) == 1);  // the swing back is no second one
+    CHECK(bumps(-12, 0) == 1);
+    CHECK(bumps(0, 5) == 0);  // the badge is turned
+}
+
 int main(int argc, char** argv) {
     dir = argc > 1 ? argv[1] : ".";
     make_module();
     pb_music_init(44100);
     CHECK(pb_machine_init(pbp_alloc));
+    bump();
     archive();
     music();
     machine();

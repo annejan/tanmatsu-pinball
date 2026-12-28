@@ -59,8 +59,11 @@ On the badge on 2026-12-28 (45bb7b7, a TEST=1 build, by script, without sound):
 A table loads in less than 2 seconds. Free: 262 KB of internal RAM and 24 MB of PSRAM at least; 12 of
 the 16 KB of the game's stack are never used. In the whole view the conversion takes
 9 to 12 ms on core 1 and the longest frame was 16.5 of 16.7 ms: little is left there.
-Not tried there: the sound (volume 0), the flippers by hand, name entry, a gamepad,
-and ILLUSION.EXE or the CD image in place of the unpacked files.
+
+Played by hand on the badge later that day (ebf5790, with sound): one game of about 95 s at
+60 pictures a second, no error in the log, and the player reports that it worked and that the
+sound was perfect. Not tried there: name entry, a gamepad, and ILLUSION.EXE or the CD image in
+place of the unpacked files.
 
 In the same slot Epic's Excalibur, Crash and Burn, Magic, Enigma, Pangaea, Space Journey and
 African Safari ran on the badge for the first time: about 60 in play, no crash.
@@ -209,6 +212,23 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 Played by hand on the badge on 28 December 2026 (build 6): Jungle Pinball twice and
 Cyborgirl, with 59 to 60 pictures a second in play, no crash, two high scores saved. Also
 Stones N Bones and Party Land of Fantasies, at 60.
+
+## A bump of the badge
+
+- `pb_bump.c` finds a bump in the accelerometer's x and y, which lie along the panel; keys
+  push along z. `bump_task` reads 100 samples a second, only when a table asks for bumps:
+  each read waits 450 us in the sensor's driver on core 1.
+- A bump presses the game's nudge key for 80 ms: Space, and Z in Epic, where Space also
+  launches the ball. On a PC the pictures equal those of the key, in one table of each game.
+- No nudge in a pause, nor in Illusions while no game runs or a name is typed. In Dreams a
+  bump can take a letter of a name.
+- Played on the badge on 2026-12-28 (859f903, thresholds 8 and 4 m/s2, two games, 100 s,
+  60 pictures a second): 7 nudges with the hard setting, 5 with the light one. While nobody
+  bumped, keys shook the badge with 2.1 m/s2 at most. Bumps had peaks up to 18. With 8,
+  shakes of 6.3 to 7.9 gave no nudge, so the hard setting is 6 now; not played with yet.
+  One nudge of the light setting, 4.2, came 144 ms after a key: a bump or the key.
+- The log has a line for each bump, and every 5 s the largest shake just after a key and at
+  other times.
 
 ## Lessons for the skill
 

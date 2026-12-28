@@ -29,7 +29,9 @@ enum {
     K_BACK  = 0x0E,
     K_TAB   = 0x0F,
     K_Y     = 0x15,
+    K_P     = 0x19,
     K_ENTER = 0x1C,
+    K_Z     = 0x2C,
     K_LEFT_FLIPPER  = 0x2A,
     K_RIGHT_FLIPPER = 0x36,
     K_SPACE = 0x39,
@@ -86,7 +88,10 @@ static int find_game(int game, int step) {
 
 typedef enum { VIEW_SCROLL, VIEW_TOP_LEFT, VIEW_TOP_RIGHT, VIEWS } view_t;
 
-static uint8_t balls, angle, scrolling = 1, music_off, high, mono, view;
+static uint8_t balls, angle, scrolling = 1, music_off, high, mono, view, bumps;
+
+// m/s2, by the value of `bumps`. Flippers alone shake the badge with 2 at most.
+static const float bump_threshold[] = {0, 6, 4};
 
 typedef struct {
     const char* key;
@@ -104,6 +109,7 @@ static const setting_t settings[] = {
     {"lines", "Lines (not Epic)", &high, 2, {"Normal", "350 at 70 Hz"}},
     {"music", "Music in a game", &music_off, 2, {"On", "Off"}},
     {"colour", "Colours (not Epic)", &mono, 2, {"Colour", "Grey"}},
+    {"bump", "Bump the badge to nudge", &bumps, 3, {"Off", "Hard bump", "Light bump"}},
 };
 #define SETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
 
@@ -713,6 +719,8 @@ static struct {
     uint32_t       frame;
     int            skipped;
     uint64_t       esc_since;
+    uint64_t       nudge_ends;  // the key that a bump pressed goes up; 0: it is up
+    bool           paused;
     table_result_t result;
 } loop;
 
@@ -722,6 +730,26 @@ static void loop_start(pb_game_t game, int table, int rate) {
     loop.table = table;
     loop.rate  = rate;
     loop.next  = pbp_micros();
+}
+
+// A bump of the badge presses the game's own key for a nudge.
+static void bump(void) {
+    // In Epic, Space also launches the ball.
+    const uint16_t key = loop.game == PB_EPIC ? K_Z : K_SPACE;
+    const uint64_t now = pbp_micros();
+    if (loop.nudge_ends != 0 && now >= loop.nudge_ends) {
+        loop.nudge_ends = 0;
+        send_key(key, false);
+    }
+    if (bumps == 0 || !pbp_bumped(bump_threshold[bumps]) || loop.nudge_ends != 0) {
+        return;
+    }
+    // Not when the player puts the badge down in a pause, nor for a letter of a name
+    if (loop.paused || (loop.game == PB_ILLUSIONS && (ill_no_game() || ill_typing()))) {
+        return;
+    }
+    loop.nudge_ends = now + 80000;
+    send_key(key, true);
 }
 
 // Begins a frame. False: the player leaves. The game takes Esc in its demo,
@@ -742,9 +770,13 @@ static bool loop_input(void) {
             if (ev.code == K_ESC) {
                 loop.esc_since = !ev.down ? 0 : loop.esc_since != 0 ? loop.esc_since : pbp_micros();
             }
+            if (ev.down) {
+                loop.paused = ev.code == K_P && !loop.paused;
+            }
             send_key(ev.code, ev.down);
         }
     }
+    bump();
     loop.began  = pbp_micros();
     loop.viewed = 0;
     return loop.esc_since == 0 || loop.began - loop.esc_since < 1000000;

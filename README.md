@@ -13,15 +13,14 @@ different: its tables are native code, which works with the data of the game.
   Crash and Burn, Magic, Jungle Pinball, Deep Sea, Enigma, Cyborgirl, Pangaea,
   Space Journey, Toy Factory, African Safari.
 - **Pinball Illusions** (Digital Illusions, 1995): Law 'n Justice, Babewatch,
-  Extreme Sports, The Vikings. Not in a release yet.
+  Extreme Sports, The Vikings.
 
 One of the games is enough. The menu shows what is on the card.
 
-**Status:** version 0.2.0. It runs on the badge: Fantasies and Epic Pinball at
-about 60 pictures a second, Dreams at 60 to 70. Scripts and a person played it
-there; seven of Epic Pinball's thirteen tables have run by script only. Pinball
-Illusions, not in a release yet, runs at 60 pictures a second, and at 70 with 350
-lines. Tell us what does not work.
+**Status:** version 0.3.0. It runs on the badge: Fantasies and Epic Pinball at
+about 60 pictures a second, Dreams at 60 to 70, Illusions at 60, and at 70 with 350
+lines. Scripts and a person played it there; some of the tables, seven of Epic
+Pinball's among them, have run by script only. Tell us what does not work.
 
 You need the files of the games. The app and this repository contain no game
 data.
@@ -91,6 +90,10 @@ High scores and settings go into `/pinball/save`.
 In Epic Pinball the arrows left and right are flippers too, and Z, `,` and `/` also
 nudge. Before a ball is launched, arrow up shows the upper part of the table. After a
 game with a score for the list, type three letters or choose them with up and down.
+
+A bump of the badge can nudge the table too: set "Bump the badge to nudge" in Settings
+to a hard or a light bump. It is off at first. Push the badge along its surface, not
+through it. Each game's own rules for a tilt apply.
 
 In Illusions, Enter also starts a game and launches the ball, and the arrows left and
 right push the table to that side.

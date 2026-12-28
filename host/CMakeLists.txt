@@ -60,7 +60,7 @@ add_executable(cpudiff cpudiff.cpp oracle/Cpu.cpp ${changed}/cpu.c)
 target_include_directories(cpudiff PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${PB_DIR}/engine ${changed})
 add_test(NAME cpu COMMAND cpudiff 3000000)
 
-add_executable(selftest selftest.c ${PB_DIR}/port/pb_files.c ${PB_DIR}/port/pb_archive.c)
+add_executable(selftest selftest.c ${PB_DIR}/port/pb_files.c ${PB_DIR}/port/pb_archive.c ${PB_DIR}/port/pb_bump.c)
 target_include_directories(selftest PRIVATE ${PB_DIR}/port)
 target_compile_options(selftest PRIVATE -Wall -Wextra)
 target_link_libraries(selftest PRIVATE engine)

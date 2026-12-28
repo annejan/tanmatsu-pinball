@@ -11,6 +11,7 @@
 //   down <scancode>
 //   up <scancode>
 //   pad <buttons>    PBP_PAD_* in hexadecimal, until the next such line
+//   bump             a bump of the badge
 //   shot             keep the next picture
 //   quit             as the power button
 //   end              stop the program
@@ -28,3 +29,4 @@ bool     pb_script_poll(uint32_t now_ms, pbp_event_t* ev);
 bool     pb_script_take_shot(void);
 bool     pb_script_ended(void);
 uint32_t pb_script_pad(void);
+bool     pb_script_take_bump(void);

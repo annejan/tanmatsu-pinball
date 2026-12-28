@@ -15,7 +15,7 @@ typedef struct {
 
 static line_t*  lines;
 static size_t   count, next;
-static bool     shot, ended, releasing;
+static bool     shot, bump, ended, releasing;
 static uint32_t pad, release_at;
 static uint16_t release_key;
 
@@ -72,6 +72,8 @@ bool pb_script_poll(uint32_t now_ms, pbp_event_t* ev) {
             pad = l->value;
         } else if (strcmp(l->what, "shot") == 0) {
             shot = true;
+        } else if (strcmp(l->what, "bump") == 0) {
+            bump = true;
         } else if (strcmp(l->what, "end") == 0) {
             ended = true;
         }
@@ -83,6 +85,12 @@ bool pb_script_take_shot(void) {
     const bool s = shot;
     shot         = false;
     return s;
+}
+
+bool pb_script_take_bump(void) {
+    const bool b = bump;
+    bump         = false;
+    return b;
 }
 
 bool pb_script_ended(void) {
