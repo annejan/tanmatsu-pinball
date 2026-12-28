@@ -48,6 +48,23 @@ them with 350 lines and a new game every 1000 frames, all of them were the same.
 The one part that differs on purpose is the choice of letters with the flippers.
 Not compared with the original DOS program.
 
+On the badge on 2026-12-28 (45bb7b7, a TEST=1 build, by script, without sound):
+
+| | Pictures a second | Core 0, core 1 idle | Late |
+|---|---|---|---|
+| four tables, scrolling | 60 | | |
+| four tables, whole | 60 | 80%, 20 to 36% | 0 |
+| Law 'n Justice, Extreme Sports, 350 lines | 70 | | |
+
+A table loads in less than 2 seconds. Free: 262 KB of internal RAM and 24 MB of PSRAM at least; 12 of
+the 16 KB of the game's stack are never used. In the whole view the conversion takes
+9 to 12 ms on core 1 and the longest frame was 16.5 of 16.7 ms: little is left there.
+Not tried there: the sound (volume 0), the flippers by hand, name entry, a gamepad,
+and ILLUSION.EXE or the CD image in place of the unpacked files.
+
+In the same slot Epic's Excalibur, Crash and Burn, Magic, Enigma, Pangaea, Space Journey and
+African Safari ran on the badge for the first time: about 60 in play, no crash.
+
 ## Game files
 
 Fantasies, in `/sd/pinball`: these eight, or `game.gog` of the GOG release (SHA-256

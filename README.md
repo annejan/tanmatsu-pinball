@@ -19,9 +19,9 @@ One of the games is enough. The menu shows what is on the card.
 
 **Status:** version 0.2.0. It runs on the badge: Fantasies and Epic Pinball at
 about 60 pictures a second, Dreams at 60 to 70. Scripts and a person played it
-there. Of Epic Pinball's thirteen tables, seven have run on a PC only: Excalibur,
-Crash and Burn, Magic, Enigma, Pangaea, Space Journey and African Safari. It is
-new: tell us what does not work.
+there; seven of Epic Pinball's thirteen tables have run by script only. Pinball
+Illusions, not in a release yet, runs at 60 pictures a second, and at 70 with 350
+lines. Tell us what does not work.
 
 You need the files of the games. The app and this repository contain no game
 data.
