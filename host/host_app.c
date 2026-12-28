@@ -37,6 +37,11 @@ uint32_t pbp_pad(void) {
     return pb_script_pad();
 }
 
+bool pbp_bumped(float threshold) {
+    (void)threshold;
+    return pb_script_take_bump();
+}
+
 uint16_t* pbp_picture(void) {
     number = (number + 1) % 3;
     return pictures[number];

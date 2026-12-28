@@ -42,6 +42,10 @@ enum {
 bool     pbp_poll(pbp_event_t* ev);
 uint32_t pbp_pad(void);  // down now, or down for a moment since the last call
 
+// The badge got a bump since the last call. `threshold` in m/s2: how hard it has
+// to be. Ask in every frame; without that the sensor is not read.
+bool pbp_bumped(float threshold);
+
 // A picture of PBP_MAX_W x PBP_MAX_H RGB565 pixels that nothing reads now
 uint16_t* pbp_picture(void);
 // Shows its first w x h pixels, lines w pixels apart, as large as fits. A

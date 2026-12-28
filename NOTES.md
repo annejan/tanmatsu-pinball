@@ -213,6 +213,18 @@ Played by hand on the badge on 28 December 2026 (build 6): Jungle Pinball twice 
 Cyborgirl, with 59 to 60 pictures a second in play, no crash, two high scores saved. Also
 Stones N Bones and Party Land of Fantasies, at 60.
 
+## A bump of the badge
+
+- `pb_bump.c` finds a bump in the accelerometer's x and y, which lie along the panel; keys
+  push along z. `bump_task` reads 100 samples a second, only when a table asks for bumps:
+  each read waits 450 us in the sensor's driver on core 1.
+- A bump presses the game's nudge key for 80 ms: Space, and Z in Epic, where Space also
+  launches the ball. On a PC the pictures equal those of the key, in one table of each game.
+- No nudge in a pause, nor in Illusions while no game runs or a name is typed. In Dreams a
+  bump can take a letter of a name.
+- The thresholds, 8 and 4 m/s2, are a guess until somebody played with them. The log has a
+  line for each bump, and every 5 s the largest shake just after a key and at other times.
+
 ## Lessons for the skill
 
 - When the emulator fills one core, look at whether the game swaps pages. If it

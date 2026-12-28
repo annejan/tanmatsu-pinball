@@ -4,6 +4,7 @@
 
 - Pinball Illusions: its four tables as native code, from pinball-illusions-native.
   The app reads `ILLUSION.EXE` or the GOG release's `game.gog` itself.
+- A bump of the badge can nudge the table. It is a setting, off at first.
 
 ## 0.2.0
 

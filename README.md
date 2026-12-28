@@ -92,6 +92,10 @@ In Epic Pinball the arrows left and right are flippers too, and Z, `,` and `/` a
 nudge. Before a ball is launched, arrow up shows the upper part of the table. After a
 game with a score for the list, type three letters or choose them with up and down.
 
+A bump of the badge can nudge the table too: set "Bump the badge to nudge" in Settings
+to a hard or a light bump. It is off at first. Push the badge along its surface, not
+through it. Each game's own rules for a tilt apply.
+
 In Illusions, Enter also starts a game and launches the ball, and the arrows left and
 right push the table to that side.
 

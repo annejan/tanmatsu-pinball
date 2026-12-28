@@ -13,6 +13,7 @@
 
 #include "badge_hid_host.h"
 #include "bsp/device.h"
+#include "bsp/orientation.h"
 #include "bsp/power.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -30,6 +31,7 @@
 #include "tpk_profiler.h"
 #include "tpk_sdlog.h"
 #include "pb_app.h"
+#include "pb_bump.h"
 #include "pb_input.h"
 #include "pb_platform.h"
 #include "pb_script.h"
@@ -158,6 +160,79 @@ bool pbp_background_busy(void) {
     return atomic_load(&helping);
 }
 
+// The accelerometer, for pbp_bumped(). A task of its own: a read waits for the
+// I2C bus and then 450 us in the sensor's driver.
+
+static _Atomic float   bump_threshold;
+static atomic_bool     bumped;
+static _Atomic int64_t bump_asked_ms, key_ms;
+
+static void bump_task(void* arg) {
+    (void)arg;
+    pb_bump_t state;
+    int       fails = 0;
+    bool      on = false, reading = false;
+    float     by_key = 0, by_hand = 0;  // the largest since the last line of the log
+    int64_t   said_ms = 0;
+    TickType_t tick   = xTaskGetTickCount();
+    for (;;) {
+        const int64_t now = esp_timer_get_time() / 1000;
+        if (atomic_load(&bump_asked_ms) == 0 || now - atomic_load(&bump_asked_ms) > 500) {
+            reading = false;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            tick = xTaskGetTickCount();
+            continue;
+        }
+        if (!on) {
+            const esp_err_t err = bsp_orientation_enable_accelerometer();
+            ESP_LOGI(TAG, "Accelerometer: %s", esp_err_to_name(err));
+            if (err != ESP_OK) {
+                break;
+            }
+            on = true;
+        }
+        if (!reading) {
+            reading = true;
+            said_ms = now;
+            by_key = by_hand = 0;
+            pb_bump_reset(&state);
+            atomic_store(&bumped, false);
+        }
+        bool  ready = false;
+        float x = 0, y = 0, z = 0;
+        if (bsp_orientation_get(NULL, &ready, NULL, NULL, NULL, &x, &y, &z) != ESP_OK) {
+            if (++fails == 20) {
+                ESP_LOGW(TAG, "The accelerometer does not answer: no bumps");
+                break;
+            }
+        } else if (ready) {
+            fails              = 0;
+            const bool    hit  = pb_bump_sample(&state, x, y, atomic_load(&bump_threshold));
+            const int64_t since = now - atomic_load(&key_ms);
+            float* const  most  = since < 150 ? &by_key : &by_hand;
+            *most               = state.size > *most ? state.size : *most;
+            if (hit) {
+                atomic_store(&bumped, true);
+                ESP_LOGI(TAG, "A bump of %.1f m/s2, %d ms after a key", (double)state.size, (int)(since < 9999 ? since : 9999));
+            }
+        }
+        if (now - said_ms >= 5000) {
+            ESP_LOGI(TAG, "Shaken: %.1f m/s2 at most within 150 ms after a key, %.1f at other times", (double)by_key,
+                     (double)by_hand);
+            said_ms = now;
+            by_key = by_hand = 0;
+        }
+        vTaskDelayUntil(&tick, pdMS_TO_TICKS(1000 / PB_BUMP_RATE));
+    }
+    vTaskDelete(NULL);
+}
+
+bool pbp_bumped(float threshold) {
+    atomic_store(&bump_threshold, threshold);
+    atomic_store(&bump_asked_ms, esp_timer_get_time() / 1000);
+    return atomic_exchange(&bumped, false) || (scripted && pb_script_take_bump());
+}
+
 static void game_task(void* arg) {
     (void)arg;
     for (int i = 0; i < 3; i++) {
@@ -258,6 +333,9 @@ void pb_tanmatsu_start(pb_fatal_fn fatal) {
     if (xTaskCreatePinnedToCore(helper_task, "pb-helper", 6144, NULL, 3, &helper, 1) != pdPASS) {
         helper = NULL;  // the game's task does its work then
     }
+    if (xTaskCreatePinnedToCore(bump_task, "pb-bump", 4096, NULL, 4, NULL, 1) != pdPASS) {
+        ESP_LOGW(TAG, "No memory for the bumps");
+    }
     if (xTaskCreatePinnedToCore(game_task, "pb-game", GAME_STACK, NULL, 5, &game_handle, 0) != pdPASS) {
         end_app("Not enough memory to start the game.");
     }
@@ -340,7 +418,11 @@ bool pbp_poll(pbp_event_t* ev) {
             quit_to_launcher();
         }
     }
-    return pb_input_poll(ev);
+    if (!pb_input_poll(ev)) {
+        return false;
+    }
+    atomic_store(&key_ms, esp_timer_get_time() / 1000);
+    return true;
 }
 
 uint32_t pbp_pad(void) {
