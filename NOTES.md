@@ -288,3 +288,12 @@ Stones N Bones and Party Land of Fantasies, at 60.
   correlation with interpolation off. That found played-out samples that a
   note without a sample number must start again. Source: `pb_music.c`. Badge:
   no. Belongs: audio.md.
+- An engine in Go can come over by machine: a translator of 1000-odd lines on top of
+  `go/types` gave C++ that was the same as the Go program in every frame, in one
+  night. Compare hashes of picture, colours and sound for each frame with keys by
+  chance, and start new games all the time: with one game a run, the first check
+  saw mostly the demo. Source: `tools/go2cpp`, `illhost trace=`. Badge: yes.
+  Belongs: choosing.md, diagnostics.md.
+- An app that starts at full volume cannot be tested by script at night. Give the
+  test build volume 0 and a save folder of its own. Source: `TEST=1` in the
+  Makefile. Badge: yes. Belongs: playtest.md, shared-badge.md.
