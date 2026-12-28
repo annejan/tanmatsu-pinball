@@ -15,6 +15,7 @@
 
 #include "cpu.h"
 #include "cpu_addr_space.h"
+#include "pb_epic_sound.h"
 #include "pb_music.h"
 #include "pb_vga.h"
 
@@ -22,6 +23,7 @@
 #define BASE       (PSP + 0x10)
 #define STUBS      0xF000u  // interrupt n is answered at STUBS:(n * 4)
 #define DRAW_INT   0xF1u    // our own: draw_letter()
+#define GATE_INT   0xF2u    // our own: epic_sound()
 #define RETURN_SEG 0xF800u  // a callback returns to here
 #define IRET       0xCF
 #define NOP        0x90
@@ -30,6 +32,7 @@ uint8_t* pb_ram;
 int      pb_loop_budget = 12000;
 int      pb_loop_rounds = 8;
 int      pb_dreams_budget = 60000;
+int      pb_epic_budget   = 120000;
 
 typedef struct {
     uint16_t line, seg, off;
@@ -60,6 +63,14 @@ static struct {
     uint16_t     pick_ip, pick_list;  // find_pick()
     uint8_t*     tune;      // the module that Dreams asked for
     pb_options_t options;
+    // Epic: its timer, in ticks of 1193182 Hz
+    uint32_t     timer, timer_next, now;
+    uint32_t     records;  // of the effects, in the table's memory
+    bool         scored;   // the scores are at `records`
+    uint8_t      timer_low;
+    bool         timer_high, in_timer, saw_retrace;
+    int          status_reads;  // of the program's loop, one after the other
+    int          retrace;       // so many reads see the retrace
 } m;
 static pb_host_t   host;
 static pb_counts_t counts;
@@ -145,7 +156,7 @@ static void close_file(void) {
 }
 
 size_t pb_highs_size(pb_game_t game) {
-    return game == PB_FANTASIES ? 64 : 144;
+    return game == PB_FANTASIES || game == PB_EPIC ? 64 : 144;
 }
 
 // The 13 bytes that the menu of Dreams writes to DDPCOPTN.BIN: balls (1:
@@ -302,6 +313,7 @@ static void dos(void) {
         case 0x4B: set_carry(false); break;
         case 0x4C:
             say("the program ends: %d", CPU_AL);
+            m.scored = m.s.game == PB_EPIC && read86(m.records) == 'S' && read86(m.records + 1) == 'C';
             m.running = false;
             exec86_abort();
             break;
@@ -458,11 +470,37 @@ static void draw_letter(void) {
     CPU_SI = si;
 }
 
+#define RECORD_SIZE 96  // of an effect: its number of beats a second is at 45h
+
+// Epic Pinball: its front end gives a table one address for all music and
+// effects. BX is the function.
+static void epic_sound(void) {
+    lock();
+    switch (CPU_BX) {
+        case 0x09: pb_epic_sound_music(false); break;
+        case 0x0A: pb_epic_sound_music(true); break;
+        case 0x0C: {  // the effect with its record at ES:DI
+            const uint32_t at = linear(CPU_ES, CPU_DI);
+            CPU_AL = at < m.records ? PB_EPIC_NO_VOICE
+                                    : pb_epic_sound_effect((int)((at - m.records) / RECORD_SIZE), readw86(at + 0x45));
+            break;
+        }
+        case 0x0F: pb_epic_sound_end(CPU_AL); break;
+        case 0x11: pb_epic_sound_place(CPU_AL, (int16_t)CPU_CX); break;
+        case 0x1C: break;  // the table ends
+        default: unknown("music"); break;
+    }
+    unlock();
+}
+
 static void service(uint8_t number) {
     switch (number) {
         case 0x10:
             if (CPU_AH == 0) {
                 pb_vga_mode(CPU_AL);
+            } else if (CPU_AH == 0x0F) {
+                CPU_AX = 0x5003;  // text, 80 columns
+                CPU_BH = 0;
             }
             break;
         case 0x20:
@@ -478,6 +516,7 @@ static void service(uint8_t number) {
         case 0x65: launcher(); break;
         case 0x66: driver(); break;
         case DRAW_INT: draw_letter(); break;
+        case GATE_INT: epic_sound(); break;
         case 0x08:
         case 0x09:
         case 0x1C: break;
@@ -514,7 +553,46 @@ void pb_high_write(uint32_t a, uint8_t v) {
 
 // cpu.c
 
+// Epic waits for the retrace in two places. Its timer interrupt does, and
+// that is the end of a picture. The program itself does, in a fade; its game
+// loop also looks at what the interrupt says. Some looks in a row are the sign
+// that it waits.
+static uint8_t epic_status(void) {
+    pb_vga.attr_flip = 0;
+    if (m.in_timer) {
+        m.saw_retrace = true;
+        return 9;
+    }
+    if (m.retrace > 0) {
+        m.retrace--;
+        return 9;
+    }
+    if (++m.status_reads >= 6) {
+        exec86_abort();
+    }
+    return 0;
+}
+
+static void epic_timer(uint8_t value) {
+    if (!m.timer_high) {
+        m.timer_low = value;
+    } else {
+        const uint32_t n = m.timer_low | ((uint32_t)value << 8);
+        m.timer          = n != 0 ? n : 0x10000;
+        m.timer_next     = m.now + m.timer;
+    }
+    m.timer_high = !m.timer_high;
+}
+
 uint8_t portin(uint16_t port) {
+    if (m.s.game == PB_EPIC) {
+        if (port == 0x3DA) {
+            return epic_status();
+        }
+        if (port == 0x201) {
+            return 0xF0;  // no joystick
+        }
+    }
     if (port >= 0x3C0 && port <= 0x3DF) {
         return pb_vga_in(port);
     }
@@ -535,6 +613,12 @@ uint16_t portin16(uint16_t port) {
 void portout(uint16_t port, uint8_t val) {
     if (port >= 0x3C0 && port <= 0x3DF) {
         pb_vga_out(port, val);
+    } else if (m.s.game == PB_EPIC) {
+        if (port == 0x43) {
+            m.timer_high = false;
+        } else if (port == 0x40) {
+            epic_timer(val);
+        }
     }
 }
 
@@ -682,6 +766,107 @@ static void run_loop(uint32_t limit) {
     }
 }
 
+static void wait_for_interrupts(void);
+
+// Puts epic_sound() in the place of the routine that calls the front end, and
+// gives the table its command line: a player, two addresses (eight digits
+// each, the first is zero up to '?' for fifteen), the options.
+static void epic_prepare(void) {
+    static const uint8_t code[] = {0x55, 0x8B, 0xEC, 0x1E, 0x56, 0x57, 0x66, 0x51, 0x66, 0x8B, 0x4E, 0x06};
+    bool                 found  = false;
+    for (uint32_t i = BASE * 16; i + sizeof(code) < PB_RAM_SIZE; i++) {
+        if (memcmp(pb_ram + i, code, sizeof(code)) == 0) {
+            pb_ram[i]     = 0xCD;
+            pb_ram[i + 1] = GATE_INT;
+            pb_ram[i + 2] = 0xCB;
+            found         = true;
+            break;
+        }
+    }
+    if (!found) {
+        say("the way to the music was not found");
+    }
+    // The records of the effects. At the end the table leaves its scores there.
+    const uint16_t records = m.next_free;
+    m.next_free            = (uint16_t)(m.next_free + PB_EPIC_EFFECTS * RECORD_SIZE / 16);
+    m.records              = linear(records, 0);
+    const int players      = m.s.players < 1 ? 1 : m.s.players > PB_EPIC_PLAYERS ? PB_EPIC_PLAYERS : m.s.players;
+    char      tail[40];
+    int       n = snprintf(tail, sizeof(tail), " %d00000001", players);
+    // An address is written low byte first, a digit for four bits
+    const uint8_t at[4] = {0, 0, (uint8_t)records, (uint8_t)(records >> 8)};
+    for (int i = 0; i < 4; i++) {
+        tail[n++] = (char)('0' + (at[i] >> 4));
+        tail[n++] = (char)('0' + (at[i] & 15));
+    }
+    while (n < 1 + 0x1C) {
+        tail[n++] = ' ';
+    }
+    tail[n++]               = '@';
+    tail[n++]               = m.options.balls ? '5' : '3';
+    tail[n++]               = m.options.angle ? '0' : '1';      // less steep, as it is, steeper
+    tail[n++]               = m.options.music_off ? '1' : '3';  // 1: effects, 2: music
+    pb_ram[PSP * 16 + 0x80] = (uint8_t)n;
+    memcpy(pb_ram + PSP * 16 + 0x81, tail, (size_t)n);
+    pb_ram[PSP * 16 + 0x81 + n] = '\r';
+    pb_epic_sound_load(m.s.module, m.s.module_size, m.s.effects, m.s.effects_size, m.s.rate);
+    m.timer = m.timer_next = 0x10000;
+}
+
+// The loop of the program until it waits
+static void epic_run(uint32_t limit) {
+    while (limit > 0 && m.running) {
+        m.status_reads     = 0;
+        const uint32_t ran = run(limit < 2000 ? limit : 2000);
+        limit -= ran < limit ? ran : limit;
+        if (m.status_reads >= 6 || waiting(&limit)) {
+            break;
+        }
+    }
+}
+
+static void give_keys(void);
+
+#define EPIC_RATE    60
+#define EPIC_PICTURE (1193182u / EPIC_RATE)
+
+static bool epic_frame(void) {
+    give_keys();
+    uint32_t left  = (uint32_t)pb_epic_budget;
+    bool     ended = false;
+    m.now          = 0;
+    while (!ended && m.running) {
+        const uint32_t next  = m.timer_next < EPIC_PICTURE ? m.timer_next : EPIC_PICTURE;
+        const uint32_t share = (uint32_t)((uint64_t)pb_epic_budget * (next - m.now) / EPIC_PICTURE);
+        epic_run(share < left ? share : left);
+        left -= share < left ? share : left;
+        m.now = next;
+        if (m.timer_next > EPIC_PICTURE) {
+            break;
+        }
+        m.timer_next += m.timer;
+        wait_for_interrupts();
+        m.in_timer    = true;
+        m.saw_retrace = false;
+        // The interrupt goes on after the retrace: what it asks of the timer
+        // counts from there.
+        const uint32_t before = counts.callbacks;
+        call(readw86(8 * 4 + 2), readw86(8 * 4), CPU_AX, 0, true);
+        m.in_timer = false;
+        // The retrace takes 64 us. Is it still there after a short interrupt?
+        m.retrace = m.saw_retrace && counts.callbacks - before < 150 ? 2 : 0;
+        ended      = m.saw_retrace || m.now >= EPIC_PICTURE;
+    }
+    // From here in the ticks of the next picture
+    const uint32_t end = m.saw_retrace ? m.now : EPIC_PICTURE;
+    if (!m.saw_retrace) {
+        m.retrace = 2;
+    }
+    m.timer_next       = m.timer_next > end ? m.timer_next - end : 1;
+    m.saw_retrace      = false;
+    return m.running;
+}
+
 static void wait_for_interrupts(void) {
     for (int i = 0; i < 20000 && !cpu.ifl && m.running; i++) {
         run(8);
@@ -746,7 +931,10 @@ bool pb_machine_start(const pb_start_t* start) {
     }
     pb_ram[PSP * 16]     = 0xCD;  // int 20h
     pb_ram[PSP * 16 + 1] = 0x20;
-    if (m.s.game != PB_FANTASIES) {
+    if (m.s.game == PB_EPIC) {
+        m.next_free = (uint16_t)(BASE + (end - header + 15) / 16 + 0x101);
+        epic_prepare();
+    } else if (m.s.game != PB_FANTASIES) {
         // The command line: the table, from 0
         pb_ram[PSP * 16 + 0x80] = 2;
         pb_ram[PSP * 16 + 0x81] = ' ';
@@ -760,7 +948,9 @@ bool pb_machine_start(const pb_start_t* start) {
         writew86(n * 4, (uint16_t)(n * 4));
         writew86(n * 4 + 2, STUBS);
     }
-    m.next_free = (uint16_t)(BASE + (end - header + 15) / 16 + le16(p + 0x0A) + 1);
+    if (m.s.game != PB_EPIC) {
+        m.next_free = (uint16_t)(BASE + (end - header + 15) / 16 + le16(p + 0x0A) + 1);
+    }
 
     memset(&cpu, 0, sizeof(cpu));
     CPU_DS = CPU_ES = PSP;
@@ -777,6 +967,7 @@ void pb_machine_end(void) {
     m.running = false;
     lock();
     pb_music_load(NULL, 0);
+    pb_epic_sound_unload();
     unlock();
     close_file();
     free(m.tune);
@@ -802,6 +993,9 @@ static void give_keys(void) {
 bool pb_machine_frame(void) {
     counts.frames++;
     pb_vga.status_reads = 0;
+    if (m.s.game == PB_EPIC) {
+        return epic_frame();
+    }
     if (!m.blank.on) {
         // The program starts, or ends: as fast as it goes.
         for (int i = 0; i < 100 && !m.blank.on && m.running; i++) {
@@ -856,14 +1050,50 @@ bool pb_machine_frame(void) {
 }
 
 int pb_machine_rate(void) {
+    if (m.s.game == PB_EPIC) {
+        return EPIC_RATE;
+    }
     return m.options.high || m.s.game != PB_FANTASIES ? 70 : 60;
 }
 
+// A picture of Epic's table: 400 lines of 80 words. The second one follows it.
+#define EPIC_HEAD   20
+#define EPIC_SECOND ((EPIC_HEAD + 400) * 80)
+
 int pb_machine_table_lines(void) {
+    if (m.s.game == PB_EPIC) {
+        return EPIC_HEAD + 400;
+    }
     return m.s.game == PB_FANTASIES ? 33 + 576 : 24 + 512;
 }
 
+void pb_machine_table_place(int* lines, uint32_t* further) {
+    pb_vga_layout_t v;
+    pb_vga_layout(&v);
+    *lines   = EPIC_HEAD;
+    *further = m.s.game == PB_EPIC && v.start >= EPIC_SECOND ? EPIC_SECOND - EPIC_HEAD * 80 : 0;
+}
+
+void pb_machine_sound(int16_t* out, int frames) {
+    if (m.s.game == PB_EPIC) {
+        pb_epic_sound_render(out, frames);
+    } else {
+        pb_music_render(out, frames);
+    }
+}
+
+bool pb_machine_scores(uint32_t scores[PB_EPIC_PLAYERS]) {
+    for (int i = 0; m.scored && i < PB_EPIC_PLAYERS; i++) {
+        const uint32_t at = m.records + 2 + (uint32_t)i * 4;
+        scores[i]         = readw86(at) | ((uint32_t)readw86(at + 2) << 16);
+    }
+    return m.scored;
+}
+
 const uint8_t* pb_machine_highs(void) {
+    if (m.s.game == PB_EPIC) {
+        return NULL;
+    }
     const size_t size = pb_highs_size(m.s.game);
     if (m.highs_at == 0 || m.highs_at + size > PB_RAM_SIZE || memcmp(m.highs, pb_ram + m.highs_at, size) == 0) {
         return NULL;

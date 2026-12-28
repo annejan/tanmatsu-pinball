@@ -16,6 +16,7 @@ typedef enum {
     PB_FILES_FANTASIES,  // in the data folder itself
     PB_FILES_DREAMS1,    // in DREAMS1
     PB_FILES_DREAMS2,    // in DREAMS2
+    PB_FILES_EPIC,       // in EPIC, loose files only
     PB_FILE_SETS,
 } pb_files_t;
 

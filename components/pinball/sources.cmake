@@ -11,6 +11,7 @@
 
 set(PB_DIR ${CMAKE_CURRENT_LIST_DIR})
 set(PB_ENGINE_SRCS
+    ${PB_DIR}/engine/pb_epic_sound.c
     ${PB_DIR}/engine/pb_machine.c
     ${PB_DIR}/engine/pb_music.c
     ${PB_DIR}/engine/pb_vga.c

@@ -112,6 +112,8 @@ int main(int argc, char** argv) {
         else if (sscanf(argv[i], "budget=%d", &v) == 1) pb_loop_budget = v;
         else if (sscanf(argv[i], "game=%d", &v) == 1) s.game = (pb_game_t)v;
         else if (sscanf(argv[i], "dreams=%d", &v) == 1) pb_dreams_budget = v;
+        else if (sscanf(argv[i], "players=%d", &v) == 1) s.players = v;
+        else if (sscanf(argv[i], "epic=%d", &v) == 1) pb_epic_budget = v;
         else if (sscanf(argv[i], "rounds=%d", &v) == 1) pb_loop_rounds = v;
         else if ((script = fopen(argv[i], "r")) == NULL) { perror(argv[i]); return 2; }
     }
@@ -124,6 +126,15 @@ int main(int argc, char** argv) {
         snprintf(name, sizeof(name), "TABLE%d.MOD", table);
         s.module = load(argv[1], name, &s.module_size);
         snprintf(name, sizeof(name), "table%d.hi", table);
+    } else if (s.game == PB_EPIC) {
+        snprintf(name, sizeof(name), "EP%d.EXE", table);
+        s.program = load(argv[1], name, &s.program_size);
+        snprintf(name, sizeof(name), "SONG%d.PSM", table);
+        s.module = load(argv[1], name, &s.module_size);
+        snprintf(name, sizeof(name), "SFX%d.PIN", table);
+        s.effects = load(argv[1], name, &s.effects_size);
+        s.rate    = RATE;
+        snprintf(name, sizeof(name), "epic%d.hi", table);
     } else {
         s.program = load(argv[1], s.game == PB_DREAMS1 ? "PD.EXE" : "PD2.EXE", &s.program_size);
         snprintf(name, sizeof(name), "dreams%d.hi", (int)s.game);
@@ -153,6 +164,9 @@ int main(int argc, char** argv) {
     static int16_t   sound[2 * 2048];
     static unsigned  up_code[1024];
     static int       up_at[1024];
+    int              head;
+    static pb_look_t look;
+    uint32_t         further;
     int              ups = 0, n = 0, samples = 0;
     uint32_t         worst = 0, all = 0, inside = 0, unknown = 0;
     static uint32_t  each[1 << 20], whole_frame[1 << 20];
@@ -193,12 +207,15 @@ int main(int argc, char** argv) {
                 key(code, false);
             } else if (!strcmp(what, "shot")) {
                 int w, h;
-                pb_view_screen(screen, &w, &h);
+                pb_view_take(&look);
+        pb_view_screen(&look, screen, &w, &h);
                 char title[96];
                 snprintf(title, sizeof(title), "%s%06d", arg, n);
                 picture(title, screen, w, h);
             } else if (!strcmp(what, "table")) {
-                pb_view_table(whole, pb_machine_table_lines(), PB_TOP_LEFT);
+                pb_machine_table_place(&head, &further);
+                pb_view_take(&look);
+                pb_view_table(&look, whole, pb_machine_table_lines(), PB_TOP_LEFT, head, further);
                 char title[96];
                 snprintf(title, sizeof(title), "%s%06d-table", arg, n);
                 picture(title, whole, pb_machine_table_lines(), PB_TABLE_H);
@@ -208,12 +225,14 @@ int main(int argc, char** argv) {
         const bool   on = pb_machine_frame();
         const double t1 = now();
         int          w, h;
-        pb_view_screen(screen, &w, &h);
+        pb_view_take(&look);
+        pb_view_screen(&look, screen, &w, &h);
         const double t2 = now();
-        pb_view_table(whole, pb_machine_table_lines(), PB_TOP_RIGHT);
+        pb_machine_table_place(&head, &further);
+        pb_view_table(&look, whole, pb_machine_table_lines(), PB_TOP_RIGHT, head, further);
         const double t3 = now();
         const int    count = RATE * (n + 1) / rate - RATE * n / rate;
-        pb_music_render(sound, count);
+        pb_machine_sound(sound, count);
         const double t4 = now();
         t_machine += t1 - t0;
         t_view += t2 - t1;
@@ -274,6 +293,10 @@ int main(int argc, char** argv) {
     printf("state %08x; %d frames at %d Hz; instructions a frame: %.0f, in interrupts %.0f, worst %u "
            "(frames over 10k %d, 20k %d, 40k %d, 80k %d); unknown calls %u\n",
            hash, n, rate, all / f, inside / f, worst, over[0], over[1], over[2], over[3], unknown);
+    uint32_t scores[PB_EPIC_PLAYERS];
+    if (pb_machine_scores(scores)) {
+        printf("scores %u %u %u %u\n", scores[0], scores[1], scores[2], scores[3]);
+    }
     uint32_t most = 0, late = 0;
     for (int i = 200; i < n; i++) {  // after the start
         most = whole_frame[i] > most ? whole_frame[i] : most;

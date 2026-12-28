@@ -48,6 +48,11 @@ uint16_t* pbp_picture(void);
 // pixel is `aspect` times as tall as it is wide.
 void pbp_present(const uint16_t* picture, int w, int h, float aspect);
 
+// Runs `work` beside the caller, on the other core. One at a time: ask
+// pbp_background_busy() first. A PC runs it at once.
+void pbp_background(void (*work)(void));
+bool pbp_background_busy(void);
+
 uint64_t pbp_micros(void);
 void     pbp_wait_until(uint64_t micros);  // returns at once when it has passed
 

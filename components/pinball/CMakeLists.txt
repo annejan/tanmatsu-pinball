@@ -17,7 +17,7 @@ idf_component_register(
          port/pb_input.c port/pb_tanmatsu.c port/usb_mouse.c
     INCLUDE_DIRS port
     PRIV_INCLUDE_DIRS engine ${changed}
-    PRIV_REQUIRES esp_timer esp_pm badge-bsp
+    PRIV_REQUIRES esp_timer esp_pm badge-bsp libxmp
                   tpk_display tpk_audio tpk_sdlog tpk_crashlog tpk_badge_hid tpk_profiler tpk_heartbeat
 )
 if(CMAKE_BUILD_EARLY_EXPANSION)

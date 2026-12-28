@@ -120,7 +120,8 @@ static esp_err_t mount_sd_card(void) {
 #define DATA_HELP                                                       \
     "Copy game.gog of Pinball Fantasies Deluxe from GOG to the folder\n" \
     PB_FOLDER " on the SD card, or that of Pinball Dreams Deluxe\n"      \
-    "under the name dreams.gog. See the README."
+    "under the name dreams.gog, or the files of Epic Pinball to\n"           \
+    PB_FOLDER "/EPIC. See the README."
 
 void app_main(void) {
     const bool crashed = tpk_crashlog_pending();

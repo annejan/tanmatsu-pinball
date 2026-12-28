@@ -13,6 +13,11 @@
 | Idle, Dreams | a frame ends when a few instructions change no register and no flag | its loop waits for a byte that the callback sets |
 | Dreams' budget | 60,000 instructions a frame (`pb_dreams_budget`) | above that the badge would lose pictures; the game then goes slower |
 | Dreams' options | slope always the game's default | its other values are not known; the setting for Fantasies has another default |
+| Pacing, Epic | 60 Hz; the timer interrupt at the rate that the program sets, three times a picture, and the retrace on port 3DAh | its interrupt steps the ball and then waits for the retrace |
+| Idle, Epic | six reads of port 3DAh in a row by the main program end the picture | it waits there for the next one |
+| Sound, Epic | an interrupt of ours in place of the MASI driver's routine; libxmp plays the `.PSM` files | the program gets the address of that routine in its command line |
+| High scores, Epic | our own list | the game keeps them in `PINBALL.EXE`, which we do not run; a table leaves its scores in memory when it ends |
+| Pictures, Epic | made on core 1 while the machine goes on | core 0 was full (5% idle). The game draws in a hidden picture and then shows it; in 40 s of play on each table the shown one changed in 0.2 to 14% of the frames, by lamps and text |
 | Leaving | Esc held for a second | the game takes Esc only in its demo, before a launch and in a pause |
 | High scores | read from the program's memory twice a second | the game writes them only when it quits |
 | Tasks | game on core 0; sound, input and display on core 1 | as in the sibling ports |
@@ -77,9 +82,54 @@ DREAMS2/TBLDETLO.STT   13971  86b26d3620a2ad2785b582d68efa4442d3e6b425edb277d98a
 DREAMS2/TBLDETLO.UND   12190  d3eb4c5cf754d86dcf8a2d1a6f25c5886bd26b1e90a0254093617679b51ac30b
 ```
 
+Epic, in `/sd/pinball/EPIC`, from the Complete Collection of GOG:
+
+```
+EPIC/EP1.EXE      251787  74386323e39a039e2864db852a178a7f0829a33490ced83420179f331837365f
+EPIC/EP2.EXE      255691  e1dda05a10b5486fb5fcb3de7ea239910f8463339d152674dc6ec0c88e8fb5df
+EPIC/EP3.EXE      245259  e361922d1b0dcab6e974bc189cf12ef35600f27213ed605c7205e9047c9a64c2
+EPIC/EP4.EXE      250027  cc7a8a888192ce4e2251266aefbce9c769b9a79493f86c6346506569c19443e3
+EPIC/EP5.EXE      226971  9ca3bc107f71b6680244d83efbbd48cd49f4905d028a598be26183a96224aff5
+EPIC/EP6.EXE      252683  8f4293af29d1bb4d4745a228d186c937a2a7f3af199434fccd1bc9080a2307b5
+EPIC/EP7.EXE      240571  d369f9a34d31580b1db7083cd0d268ac47f8ef0d502a3d7675c78b962d14496a
+EPIC/EP8.EXE      298763  6bf4afd450756c22d9577c496b2cb03593b2d59431e3acc473838fe104aaccf2
+EPIC/EP9.EXE      242315  c429a0415f4e10d90fdfb2ec33feea9513cfe26050e9ddfb87c873a2fc4c208b
+EPIC/EP10.EXE     246683  f59471b61375d720049fbd220d09809085653becb2f04cf322ddbb1f692c9a9c
+EPIC/EP11.EXE     224763  2cf73ea34b276fea0ac867fe5ebc02e3d542f64e02efde368dd59f45ed0e374d
+EPIC/EP12.EXE     235051  f57ef937218233e4953eaaf158bacbbea9c3441891eb3b414b019f794deec20b
+EPIC/EP13.EXE     217307  523b476df68efde7c538c0a1454020d4ed841c129c575917ab9769e89f532dbd
+EPIC/SFX1.PIN     116478  a198385798919521319497c282e242be63a7c82b29212e47e702d4150a75feaf
+EPIC/SFX2.PIN     126325  d2d110e52f847b496cb00b9d90258487e626e2ba21d08de2f82dad9d30164583
+EPIC/SFX3.PIN      57062  6ff6730be46a91218d5903685e3feef87c6addb21ff1388ed34e9d1d21fe0bb1
+EPIC/SFX4.PIN      92798  50c3ab93cd4e3af47e1d012538db04fac9e103f3be0f7b521aeec2db6b775b65
+EPIC/SFX5.PIN      21340  fa0900eb986fb39c39f0f22cb0caded08bfc9bbabb89219d6e2117822b98511e
+EPIC/SFX6.PIN      92481  8fd5b483bc021cb8f04166305c3bd24da035aaffc9e457f5004f90a56bb6314f
+EPIC/SFX7.PIN     133901  cbfc528a248ea6d8d9b6e37cb7fca1277b95339ac329e46d094b555fd93084d9
+EPIC/SFX8.PIN     132042  56f3b380cba4943cca133db8055a257570084af6c2fbd30de5d3d0680528cd46
+EPIC/SFX9.PIN     106545  bc3e227f4b2bc6aeb0baf7ec4c007065a45bfc7324a3f66f69100f11ee490e20
+EPIC/SFX10.PIN    111018  acbc5a5492866d16d81eeed0aff7670de67c9b23a8fb23f4a7935fe2f782eaa0
+EPIC/SFX11.PIN     93673  04216882538f597da7a74df949f276e3f3e9ca86859c2f5bf6b5d2c93d067086
+EPIC/SFX12.PIN     97778  e3a36bdb6827065bb9d447ab2bd36419354f46323619f50dcc0c47f02a9dc573
+EPIC/SFX13.PIN     92481  8fd5b483bc021cb8f04166305c3bd24da035aaffc9e457f5004f90a56bb6314f
+EPIC/SONG1.PSM     66896  e320c93cb015fbc7bbdd4928fdfb32bc1ebd6ff4fef14e9c0ba2613f5ccc2286
+EPIC/SONG2.PSM     49374  a6de15a5fd288def6d0dfb09f71733098d3ab9122327cc28a308112c2923925b
+EPIC/SONG3.PSM    178082  8534267781f3892431ab0f071e5877aea4040c92fccace83496f63554e881d2b
+EPIC/SONG4.PSM    153871  895f534aa42c6a79eac0b9eb92a60e3f310a6c2c2e60cb0510f4b8d5330a8f62
+EPIC/SONG5.PSM     20018  ffd19d3e1172a267ad96710322fe229007f045260222082a444ba6582c690505
+EPIC/SONG6.PSM    145994  7d24144febb433eb2974cf9c48183faf344451462107f6f4de14af224b4f0db1
+EPIC/SONG7.PSM    120516  d667540aab3240c7859dd0f8fff7ff0feb90c0cd3f0765e41e9638d949662431
+EPIC/SONG8.PSM     48923  143d6a11ee5a7da62d8ecb3066190d07c3f082f750042ba5cc2713f43d274618
+EPIC/SONG9.PSM     86068  94156973feb31b81284466472159ee6be66b01319917df2c129a484f14200c40
+EPIC/SONG10.PSM   124903  fe534cc519ebca0d3f69f60401c2d3e16c9384eca9434193349c90020cd7df60
+EPIC/SONG11.PSM   144593  b80aaa41ff6c9f0387e3019040ef650f091422305aecc2cada5a8abdea7cd09a
+EPIC/SONG12.PSM   114671  fb3b520a1e85e9479ef3edeb11f994840d1fddb08f29f3c8b8490cd343937c0b
+EPIC/SONG13.PSM    63870  93bfcfb3106844a57015c52605186cbaa2904b1915b9279e7d24cccec95eec70
+```
+
 The app makes `save/settings.txt`, `save/table1.hi` to `table4.hi` (64
 bytes, the game's own format) and `save/dreams1.hi` and `dreams2.hi` (144 bytes,
-the form of `HISCORES.PD1` and `.PD2`). `script.txt` there is input for a test.
+the form of `HISCORES.PD1` and `.PD2`), and `save/epic1.hi` to `epic13.hi` (64 bytes, the
+form of Fantasies). `script.txt` there is input for a test.
 
 ## Badge
 
@@ -101,9 +151,42 @@ Run on 26 December 2026 (SCOUT.md has the numbers). A run without a person:
 | 2, debug | 727,424 | with Pinball Dreams Deluxe; first run on the badge (1084acd) |
 | 2, release | 560,912 | the same |
 | 3, release | 562,032 | 5b42897: Dreams' display drawn in C; on the badge |
+| 4, debug | 865,280 | with Epic Pinball; stack fault at its first table |
+| 4, release | 698,752 | the same |
+| 5, debug | 865,280 | 5bae131: Epic's first run on the badge; scrolling 56 to 58 pictures a second, whole table 30 to 39 |
+| 6, debug | 865,536 | 8e6578c: Epic's pictures made on core 1; four tables, both views: 58 to 60 pictures a second |
+
+## Epic Pinball: checked on a PC
+
+- All thirteen tables under the address and undefined-behaviour sanitizers, 20 s
+  each: no report, no unknown call. One table with four players for 150 s.
+- The app from a script with a gamepad only: menu, game, high score, menu.
+- The twelve tables of Fantasies and Dreams against v0.1.0, 45 s each with the
+  same keys: the same pictures, sound and end state.
+
+Played by hand on the badge on 28 December 2026 (build 6): Jungle Pinball twice and
+Cyborgirl, with 59 to 60 pictures a second in play, no crash, two high scores saved. Also
+Stones N Bones and Party Land of Fantasies, at 60.
 
 ## Lessons for the skill
 
+- When the emulator fills one core, look at whether the game swaps pages. If it
+  draws in a hidden picture, the conversion for the panel can run on the other core
+  without a copy: 30 to 39 became 58 to 60 pictures a second. First count on a PC
+  how often the shown page changes in the next frame. Source: 8e6578c, `show()` in
+  `pb_app.c`, `record.txt` of 5bae131 and 8e6578c. Badge: yes. Belongs: display.md.
+- libxmp takes an MD5 checksum of each module through a 16 KB buffer on the stack
+  (`set_md5sum()` in `load.c`, 4.7.4). On a task with 16 KB that is a stack
+  protection fault at the first load, and no PC run shows it. Build a copy with a
+  smaller `BUFLEN`, and give libraries `-Werror=frame-larger-than=4096`. Source:
+  `components/libxmp/sources.cmake`. Badge: yes. Belongs: audio.md, storage-memory.md.
+- Run each new game under the sanitizers before a build goes to a person. The
+  whole-table view read 64 words past the video memory in all thirteen tables of
+  Epic Pinball, the pictures looked right, and the self test had no such
+  case. Source: `pb_view_table()`, 68bcd5f. Badge: no. Belongs: diagnostics.md.
+- Keep the last release as a host build and play it against the new one with the same
+  keys. Equal hashes of pictures and sound clear all the old games in seconds.
+  Source: this session. Badge: no. Belongs: diagnostics.md.
 - Count the instructions of a slow emulated program by address before anything else. One
   loop of 25 instructions, which draws 20 letters, was two thirds of Pinball
   Dreams. Put into C behind an interrupt it took the frame from 13 to 7 ms and

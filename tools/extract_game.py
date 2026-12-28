@@ -5,14 +5,17 @@
 # Takes the files that the badge needs out of the CD image of the GOG release
 # (game.gog, a raw image with 2352 bytes a sector) of Pinball Fantasies or of
 # Pinball Dreams Deluxe. Those of Dreams go into the folders DREAMS1 and
-# DREAMS2 of the output folder.
-#   tools/extract_game.py <folder with game.gog, or an image> <output folder> [--all]
+# DREAMS2 of the output folder. Epic Pinball has no CD image: its files come
+# out of GOG's installer for Linux (a .sh file; it is read, not run) or out of a
+# folder with the installed game, and go into the folder EPIC.
+#   tools/extract_game.py <folder with the game, an image, or a .sh> <output folder> [--all]
 #
 # --all keeps every file of those folders of the CD. The program checks each file
 # that it knows and says when one is not the file of the GOG release.
 import hashlib
 import struct
 import sys
+import zipfile
 from pathlib import Path
 
 FANTASIES = {
@@ -63,6 +66,47 @@ DREAMS2 = {
     "TBLDETLO.SFR": "359142fce2077d3f0fd829a1e1340857b74215fabb9cf81fce8c4014815eabf9",
     "TBLDETLO.STT": "86b26d3620a2ad2785b582d68efa4442d3e6b425edb277d98a342b75814c31c8",
     "TBLDETLO.UND": "d3eb4c5cf754d86dcf8a2d1a6f25c5886bd26b1e90a0254093617679b51ac30b",
+}
+EPIC = {
+    "EP1.EXE": "74386323e39a039e2864db852a178a7f0829a33490ced83420179f331837365f",
+    "SONG1.PSM": "e320c93cb015fbc7bbdd4928fdfb32bc1ebd6ff4fef14e9c0ba2613f5ccc2286",
+    "SFX1.PIN": "a198385798919521319497c282e242be63a7c82b29212e47e702d4150a75feaf",
+    "EP2.EXE": "e1dda05a10b5486fb5fcb3de7ea239910f8463339d152674dc6ec0c88e8fb5df",
+    "SONG2.PSM": "a6de15a5fd288def6d0dfb09f71733098d3ab9122327cc28a308112c2923925b",
+    "SFX2.PIN": "d2d110e52f847b496cb00b9d90258487e626e2ba21d08de2f82dad9d30164583",
+    "EP3.EXE": "e361922d1b0dcab6e974bc189cf12ef35600f27213ed605c7205e9047c9a64c2",
+    "SONG3.PSM": "8534267781f3892431ab0f071e5877aea4040c92fccace83496f63554e881d2b",
+    "SFX3.PIN": "6ff6730be46a91218d5903685e3feef87c6addb21ff1388ed34e9d1d21fe0bb1",
+    "EP4.EXE": "cc7a8a888192ce4e2251266aefbce9c769b9a79493f86c6346506569c19443e3",
+    "SONG4.PSM": "895f534aa42c6a79eac0b9eb92a60e3f310a6c2c2e60cb0510f4b8d5330a8f62",
+    "SFX4.PIN": "50c3ab93cd4e3af47e1d012538db04fac9e103f3be0f7b521aeec2db6b775b65",
+    "EP5.EXE": "9ca3bc107f71b6680244d83efbbd48cd49f4905d028a598be26183a96224aff5",
+    "SONG5.PSM": "ffd19d3e1172a267ad96710322fe229007f045260222082a444ba6582c690505",
+    "SFX5.PIN": "fa0900eb986fb39c39f0f22cb0caded08bfc9bbabb89219d6e2117822b98511e",
+    "EP6.EXE": "8f4293af29d1bb4d4745a228d186c937a2a7f3af199434fccd1bc9080a2307b5",
+    "SONG6.PSM": "7d24144febb433eb2974cf9c48183faf344451462107f6f4de14af224b4f0db1",
+    "SFX6.PIN": "8fd5b483bc021cb8f04166305c3bd24da035aaffc9e457f5004f90a56bb6314f",
+    "EP7.EXE": "d369f9a34d31580b1db7083cd0d268ac47f8ef0d502a3d7675c78b962d14496a",
+    "SONG7.PSM": "d667540aab3240c7859dd0f8fff7ff0feb90c0cd3f0765e41e9638d949662431",
+    "SFX7.PIN": "cbfc528a248ea6d8d9b6e37cb7fca1277b95339ac329e46d094b555fd93084d9",
+    "EP8.EXE": "6bf4afd450756c22d9577c496b2cb03593b2d59431e3acc473838fe104aaccf2",
+    "SONG8.PSM": "143d6a11ee5a7da62d8ecb3066190d07c3f082f750042ba5cc2713f43d274618",
+    "SFX8.PIN": "56f3b380cba4943cca133db8055a257570084af6c2fbd30de5d3d0680528cd46",
+    "EP9.EXE": "c429a0415f4e10d90fdfb2ec33feea9513cfe26050e9ddfb87c873a2fc4c208b",
+    "SONG9.PSM": "94156973feb31b81284466472159ee6be66b01319917df2c129a484f14200c40",
+    "SFX9.PIN": "bc3e227f4b2bc6aeb0baf7ec4c007065a45bfc7324a3f66f69100f11ee490e20",
+    "EP10.EXE": "f59471b61375d720049fbd220d09809085653becb2f04cf322ddbb1f692c9a9c",
+    "SONG10.PSM": "fe534cc519ebca0d3f69f60401c2d3e16c9384eca9434193349c90020cd7df60",
+    "SFX10.PIN": "acbc5a5492866d16d81eeed0aff7670de67c9b23a8fb23f4a7935fe2f782eaa0",
+    "EP11.EXE": "2cf73ea34b276fea0ac867fe5ebc02e3d542f64e02efde368dd59f45ed0e374d",
+    "SONG11.PSM": "b80aaa41ff6c9f0387e3019040ef650f091422305aecc2cada5a8abdea7cd09a",
+    "SFX11.PIN": "04216882538f597da7a74df949f276e3f3e9ca86859c2f5bf6b5d2c93d067086",
+    "EP12.EXE": "f57ef937218233e4953eaaf158bacbbea9c3441891eb3b414b019f794deec20b",
+    "SONG12.PSM": "fb3b520a1e85e9479ef3edeb11f994840d1fddb08f29f3c8b8490cd343937c0b",
+    "SFX12.PIN": "e3a36bdb6827065bb9d447ab2bd36419354f46323619f50dcc0c47f02a9dc573",
+    "EP13.EXE": "523b476df68efde7c538c0a1454020d4ed841c129c575917ab9769e89f532dbd",
+    "SONG13.PSM": "93bfcfb3106844a57015c52605186cbaa2904b1915b9279e7d24cccec95eec70",
+    "SFX13.PIN": "8fd5b483bc021cb8f04166305c3bd24da035aaffc9e457f5004f90a56bb6314f",
 }
 # The file to look for, the folder to write, the files with their hashes
 SETS = [("TABLE1.PRG", "", FANTASIES), ("PD.EXE", "DREAMS1", DREAMS1), ("PD2.EXE", "DREAMS2", DREAMS2)]
@@ -117,11 +161,37 @@ def find(image, folder, name):
     return None
 
 
+def epic_files(source):
+    """name: a function that reads it, for each file of Epic Pinball there"""
+    if source.is_dir():
+        return {p.name.upper(): p.read_bytes for p in source.iterdir() if p.name.upper() in EPIC}
+    if zipfile.is_zipfile(source):
+        z = zipfile.ZipFile(source)
+        return {n.split("/")[-1].upper(): (lambda n=n: z.read(n)) for n in z.namelist() if n.split("/")[-1].upper() in EPIC}
+    return {}
+
+
+def write(path, data, digest):
+    """Writes a file and says whether it is the known one."""
+    same = digest in (None, hashlib.sha256(data).hexdigest())
+    path.write_bytes(data)
+    print(f"{path.name:12} {len(data):8}  {'ok' if same else 'NOT the file of the GOG release'}")
+    return same
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--all"]
     if len(args) != 2:
-        raise SystemExit("usage: extract_game.py <folder with game.gog, or an image> <output folder> [--all]")
+        raise SystemExit("usage: extract_game.py <folder with the game, an image, or a .sh> <output folder> [--all]")
     source, out = Path(args[0]), Path(args[1])
+    epic = epic_files(source)
+    if "EP1.EXE" in epic:
+        (out / "EPIC").mkdir(parents=True, exist_ok=True)
+        good = [write(out / "EPIC" / name, epic[name](), EPIC[name]) for name in EPIC if name in epic]
+        missing = [name for name in EPIC if name not in epic]
+        if missing:
+            print("missing:", *missing)
+        raise SystemExit(0 if all(good) and not missing else 1)
     if source.is_dir():
         source = source / "game.gog"
     if not source.is_file():
@@ -140,10 +210,7 @@ def main():
                 bad += 1
                 continue
             data = image.read(*files[name][:2])
-            same = needed.get(name) in (None, hashlib.sha256(data).hexdigest())
-            bad += not same
-            (out / folder / name).write_bytes(data)
-            print(f"{name:12} {len(data):8}  {'ok' if same else 'NOT the file of the GOG release'}")
+            bad += not write(out / folder / name, data, needed.get(name))
     if not found:
         raise SystemExit(f"{source}: no pinball game in this image")
     raise SystemExit(1 if bad else 0)

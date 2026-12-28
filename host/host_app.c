@@ -63,6 +63,14 @@ void pbp_present(const uint16_t* p, int w, int h, float aspect) {
     printf("%8.3f s: %s %dx%d aspect %.3f\n", now_us / 1e6, path, w, h, (double)aspect);
 }
 
+void pbp_background(void (*work)(void)) {
+    work();
+}
+
+bool pbp_background_busy(void) {
+    return false;
+}
+
 uint64_t pbp_micros(void) {
     return now_us;
 }
