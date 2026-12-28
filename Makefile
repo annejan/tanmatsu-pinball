@@ -25,7 +25,8 @@ ifeq ($(RELEASE), 1)
 VARIANT := -release
 VARIANT_SDKCONFIG := ;sdkconfigs/release
 endif
-# TEST=1: high scores and settings go to save-test, not to the player's save.
+# TEST=1: no sound at the start, and high scores and settings go to save-test,
+# not to the player's save.
 TEST ?= 0
 ifeq ($(TEST), 1)
 VARIANT := $(VARIANT)-test
