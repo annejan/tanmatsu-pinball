@@ -16,6 +16,9 @@ idf_component_register(
 	INCLUDE_DIRS
 		"."
 )
+if(PB_TEST)
+	target_compile_definitions(${COMPONENT_LIB} PRIVATE PB_TEST=1)
+endif()
 if(PB_RELEASE)
 	target_compile_definitions(${COMPONENT_LIB} PRIVATE PB_RELEASE=1)
 endif()

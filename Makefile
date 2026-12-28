@@ -25,6 +25,11 @@ ifeq ($(RELEASE), 1)
 VARIANT := -release
 VARIANT_SDKCONFIG := ;sdkconfigs/release
 endif
+# TEST=1: high scores and settings go to save-test, not to the player's save.
+TEST ?= 0
+ifeq ($(TEST), 1)
+VARIANT := $(VARIANT)-test
+endif
 IDF_VERSION ?= v6.0.2
 BUILD ?= build/$(DEVICE)$(VARIANT)
 SDKCONFIG_DEFAULTS ?= sdkconfigs/general;sdkconfigs/$(DEVICE)$(VARIANT_SDKCONFIG)
@@ -46,7 +51,7 @@ else
 $(error "This port runs on the Tanmatsu only: DEVICE=tanmatsu")
 endif
 
-IDF_PARAMS := -B $(BUILD) -DPB_RELEASE=$(RELEASE) -DDEVICE=$(DEVICE) -DSDKCONFIG_DEFAULTS="$(SDKCONFIG_DEFAULTS)" -DSDKCONFIG=$(SDKCONFIG) -DIDF_TARGET=$(IDF_TARGET)
+IDF_PARAMS := -B $(BUILD) -DPB_RELEASE=$(RELEASE) -DPB_TEST=$(TEST) -DDEVICE=$(DEVICE) -DSDKCONFIG_DEFAULTS="$(SDKCONFIG_DEFAULTS)" -DSDKCONFIG=$(SDKCONFIG) -DIDF_TARGET=$(IDF_TARGET)
 
 export IDF_PATH
 export IDF_TOOLS_PATH

@@ -27,6 +27,9 @@ endif()
 # Upstream's code is not ours to fix: no warnings for it.
 set_property(SOURCE ${changed}/cpu.c APPEND PROPERTY COMPILE_OPTIONS -w)
 
+if(PB_TEST)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE PB_TEST=1)
+endif()
 if(PB_RELEASE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE PB_RELEASE=1)
 endif()
