@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released
+
+- Pinball Illusions: its four tables as native code, from pinball-illusions-native.
+  The app reads `ILLUSION.EXE` or the GOG release's `game.gog` itself.
+
 ## 0.2.0
 
 - Epic Pinball: the thirteen tables of the Complete Collection, in the same app,

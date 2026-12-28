@@ -1,7 +1,8 @@
-# Pinball Fantasies, Dreams and Epic Pinball for Tanmatsu
+# Pinball Fantasies, Dreams, Illusions and Epic Pinball for Tanmatsu
 
-Twenty-five pinball tables on the [Tanmatsu](https://tanmatsu.cloud) badge. The app
-runs the games' own DOS programs on a small emulated PC.
+Twenty-nine pinball tables on the [Tanmatsu](https://tanmatsu.cloud) badge. The app
+runs the games' own DOS programs on a small emulated PC. Pinball Illusions is
+different: its tables are native code, which works with the data of the game.
 
 - **Pinball Fantasies** (Digital Illusions, 1994): Party Land, Speed Devils,
   Billion Dollar Gameshow, Stones N Bones.
@@ -10,15 +11,17 @@ runs the games' own DOS programs on a small emulated PC.
   Turn of Pinball Dreams 2.
 - **Epic Pinball** (Epic MegaGames, 1993): Super Android, Pot of Gold, Excalibur,
   Crash and Burn, Magic, Jungle Pinball, Deep Sea, Enigma, Cyborgirl, Pangaea,
-  Space Journey, Toy Factory, African Safari. New in 0.2.0.
+  Space Journey, Toy Factory, African Safari.
+- **Pinball Illusions** (Digital Illusions, 1995): Law 'n Justice, Babewatch,
+  Extreme Sports, The Vikings. Not in a release yet.
 
 One of the games is enough. The menu shows what is on the card.
 
 **Status:** version 0.2.0. It runs on the badge: Fantasies and Epic Pinball at
 about 60 pictures a second, Dreams at 60 to 70. Scripts and a person played it
-there. Of Epic Pinball's thirteen tables, seven have run on a PC only: Excalibur,
-Crash and Burn, Magic, Enigma, Pangaea, Space Journey and African Safari. It is
-new: tell us what does not work.
+there; seven of Epic Pinball's thirteen tables have run by script only. Pinball
+Illusions, not in a release yet, runs at 60 pictures a second, and at 70 with 350
+lines. Tell us what does not work.
 
 You need the files of the games. The app and this repository contain no game
 data.
@@ -43,7 +46,18 @@ Run `tools/extract_game.py <installer for Linux (.sh), or folder with the game>
 `EP1.EXE` to `EP13.EXE`, `SONG1.PSM` to `SONG13.PSM` and `SFX1.PIN` to `SFX13.PIN`
 there yourself. The menu shows the tables that have their files.
 
-The floppy versions are not tested. Pinball Illusions does not run in this app.
+For Pinball Illusions, do one of these with its GOG release:
+
+- Copy its `game.gog` to `/pinball` under the name `illusions.gog`.
+- Or copy `ILLUSION.EXE` to the folder `/pinball/ILLUSION`.
+- Or run `tools/extract_game.py <folder with game.gog or ILLUSION.EXE> <output
+  folder>`, and copy the folder `ILLUSION` that it writes to `/pinball`. It has 7 MB
+  in place of 50.
+
+The app does not play the CD tracks of Illusions: the same pieces come from the
+game's own music modules.
+
+The floppy versions are not tested.
 
 High scores and settings go into `/pinball/save`.
 
@@ -61,7 +75,7 @@ High scores and settings go into `/pinball/save`.
 | M | music on or off |
 | Tab | change the view |
 | Esc, held for a second | leave the table |
-| Flippers, then Space | choose a letter for the high scores, in Dreams |
+| Flippers, then Space | choose a letter for the high scores, in Dreams and Illusions |
 | Volume keys | volume |
 | Power button | leave the app |
 
@@ -77,6 +91,9 @@ High scores and settings go into `/pinball/save`.
 In Epic Pinball the arrows left and right are flippers too, and Z, `,` and `/` also
 nudge. Before a ball is launched, arrow up shows the upper part of the table. After a
 game with a score for the list, type three letters or choose them with up and down.
+
+In Illusions, Enter also starts a game and launches the ball, and the arrows left and
+right push the table to that side.
 
 ## Views
 
@@ -110,5 +127,7 @@ GPL-3.0-or-later as a whole. The processor is from Fake86 (Mike Chambers), by
 way of [pbf-table](https://github.com/Spritetm/pbf-table) (Sprite_tm). The
 music player is after
 [Pinball Fantasies Encore](https://github.com/pedrocatalao/pinball-fantasies-encore)
-(Pedro Catalao). [libxmp](https://github.com/libxmp/libxmp) plays the music of
+(Pedro Catalao). The tables of Illusions are from
+[pinball-illusions-native](https://github.com/voobrazimoe/pinball-illusions-native)
+(voobrazimoe), translated from Go to C++. [libxmp](https://github.com/libxmp/libxmp) plays the music of
 Epic Pinball. [LICENSE](LICENSE) has the details.

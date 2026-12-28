@@ -24,7 +24,7 @@ void pb_view_take(pb_look_t* look) {
 void pb_view_screen(const pb_look_t* look, uint16_t* out, int* width, int* height) {
     const uint16_t* const pal = look->colours;
     const pb_vga_layout_t v   = look->layout;
-    const int w = v.width > PB_SCREEN_W ? PB_SCREEN_W : v.width & ~3;
+    const int w = v.width > 320 ? 320 : v.width & ~3;
     const int h = v.height > PB_SCREEN_H ? PB_SCREEN_H : v.height;
     uint32_t* to = (uint32_t*)out;
     uint32_t  at = v.start;
@@ -43,22 +43,45 @@ void pb_view_screen(const pb_look_t* look, uint16_t* out, int* width, int* heigh
     *height = h;
 }
 
+void pb_view_panned(const pb_look_t* look, uint16_t* out, int pan, int* width, int* height) {
+    const uint16_t* const pal    = look->colours;
+    const pb_vga_layout_t v      = look->layout;
+    const uint8_t* const  pixels = (const uint8_t*)pb_vga.vram;
+    uint32_t              at     = v.start * 4 + (uint32_t)pan;
+    for (int y = 0; y < v.height; y++) {
+        if (y == v.split) {
+            at = 0;
+        }
+        for (int x = 0; x < v.width; x++) {
+            *out++ = pal[pixels[(at + (uint32_t)x) & (PB_VGA_WORDS * 4 - 1)]];
+        }
+        at += v.pitch * 4;
+    }
+    *width  = v.width;
+    *height = v.height;
+}
+
 // In blocks, so that both sides stay in the cache.
 #define BLOCK 64
 
 void pb_view_table(const pb_look_t* look, uint16_t* out, int length, pb_side_t side, int head, uint32_t further) {
+    pb_view_table_of(look, out, length, PB_TABLE_H, side, head, further);
+}
+
+void pb_view_table_of(const pb_look_t* look, uint16_t* out, int length, int across, pb_side_t side, int head,
+                      uint32_t further) {
     const uint16_t* const pal = look->colours;
     const pb_vga_layout_t v   = look->layout;
     for (int from = 0, to; from < length; from = to) {
         const int      end  = from < head && head < length ? head : length;
         const uint32_t base = (uint32_t)from * v.pitch + (from < head ? 0 : further);
         to                  = from + BLOCK < end ? from + BLOCK : end;
-        for (int x = 0; x < PB_TABLE_H / 4; x++) {
+        for (int x = 0; x < across / 4; x++) {
             uint32_t  at = base + (uint32_t)x;  // goes round, as in the card: Epic's second picture does
             uint16_t* o;
             int       next, line;
             if (side == PB_TOP_LEFT) {
-                o    = out + (PB_TABLE_H - 1 - x * 4) * length + from;
+                o    = out + (across - 1 - x * 4) * length + from;
                 next = 1;
                 line = -length;
             } else {

@@ -28,6 +28,7 @@ static set_t sets[PB_FILE_SETS] = {
     {"DREAMS1/", "dreams.gog", "PD.EXE", 0, 0, 24},
     {"DREAMS2/", "dreams.gog", "PD2.EXE", 0, 0, 24},
     {"EPIC/", NULL, NULL, 0, 0, 0},  // not on a CD image
+    {"ILLUSION/", "illusions.gog", "ILLUSION.EXE", 0, 0, 24},
 };
 
 static uint32_t le32(const uint8_t* p) {
@@ -181,6 +182,68 @@ uint8_t* pb_file_load(pb_files_t files, const char* name, size_t* size) {
     }
     fclose(f);
     return data;
+}
+
+struct pb_part {
+    FILE*    f;
+    uint32_t sector, size;  // sector 0: a loose file
+    int      skip;
+    uint32_t have;  // the number of the sector that is in `data`, plus 1
+    uint8_t  data[DATA];
+};
+
+pb_part_t* pb_part_open(pb_files_t files, const char* name) {
+    set_t* const     set  = &sets[files];
+    pb_part_t* const part = calloc(1, sizeof(*part));
+    if (part == NULL) {
+        return NULL;
+    }
+    part->f = loose(set, name);
+    if (part->f != NULL) {
+        fseek(part->f, 0, SEEK_END);
+        part->size = (uint32_t)ftell(part->f);
+        return part;
+    }
+    part->f = image(set);
+    if (part->f != NULL && in_image(part->f, set, name, &part->sector, &part->size)) {
+        part->skip = set->skip;
+        return part;
+    }
+    pb_part_close(part);
+    return NULL;
+}
+
+bool pb_part_read(pb_part_t* part, uint32_t at, void* to, size_t size) {
+    if (at > part->size || size > part->size - at) {
+        return false;
+    }
+    if (part->sector == 0) {
+        return fseek(part->f, (long)at, SEEK_SET) == 0 && fread(to, 1, size, part->f) == size;
+    }
+    for (uint8_t* out = to; size > 0;) {
+        const uint32_t n = at / DATA, from = at % DATA;
+        const size_t   count = size < DATA - from ? size : DATA - from;
+        if (part->have != n + 1) {
+            part->have = 0;
+            if (fseek(part->f, (long)(part->sector + n) * SECTOR + part->skip, SEEK_SET) != 0 ||
+                fread(part->data, 1, DATA, part->f) != DATA) {
+                return false;
+            }
+            part->have = n + 1;
+        }
+        memcpy(out, part->data + from, count);
+        out += count;
+        at += (uint32_t)count;
+        size -= count;
+    }
+    return true;
+}
+
+void pb_part_close(pb_part_t* part) {
+    if (part != NULL && part->f != NULL) {
+        fclose(part->f);
+    }
+    free(part);
 }
 
 bool pb_file_save(const char* path, const void* data, size_t size) {

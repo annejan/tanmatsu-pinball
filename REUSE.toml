@@ -26,6 +26,7 @@ path = [
     ".gitmodules",
     ".gitignore",
     ".github/**",
+    "tools/go2cpp/go.mod",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"

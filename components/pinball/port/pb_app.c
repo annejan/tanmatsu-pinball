@@ -10,7 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "engine.h"  // of components/illusions
 #include "font8x8.h"
+#include "pb_archive.h"
 #include "pb_files.h"
 #include "pb_machine.h"
 #include "pb_music.h"
@@ -19,6 +21,7 @@
 #include "pb_view.h"
 
 _Static_assert(PBP_MAX_W * PBP_MAX_H >= PB_TABLE_W * PB_TABLE_H, "the whole table");
+_Static_assert(PBP_MAX_W >= ILL_DISPLAY_H + ILL_TABLE_H && PBP_MAX_H >= ILL_TABLE_W, "that of Illusions");
 _Static_assert(PBP_MAX_W * PBP_MAX_H >= PB_SCREEN_W * PB_SCREEN_H, "the screen");
 
 enum {
@@ -37,7 +40,7 @@ enum {
     K_DOWN  = 0xE050,
 };
 
-#define GAMES 4
+#define GAMES 5
 #define MOST_TABLES 13
 
 // By pb_game_t, which is also the pb_files_t of its files
@@ -54,9 +57,10 @@ static const game_t games[GAMES] = {
     [PB_DREAMS2]   = {"DREAMS 2", 4, {"Neptune", "Safari", "Revenge of the Robot Warriors", "Stall Turn"}, "dreams2.hi"},
     [PB_EPIC]      = {"EPIC PINBALL", 13, {"Super Android", "Pot of Gold", "Excalibur", "Crash and Burn", "Magic", "Jungle Pinball",
                       "Deep Sea", "Enigma", "Cyborgirl", "Pangaea", "Space Journey", "Toy Factory", "African Safari"}, "epic%d.hi"},
+    [PB_ILLUSIONS] = {"ILLUSIONS", 4, {"Law 'n Justice", "Babewatch", "Extreme Sports", "The Vikings"}, "illusions%d.hi"},
 };
 _Static_assert((int)PB_FILES_DREAMS1 == (int)PB_DREAMS1 && (int)PB_FILES_DREAMS2 == (int)PB_DREAMS2 &&
-               (int)PB_FILES_EPIC == (int)PB_EPIC, "the same order");
+               (int)PB_FILES_EPIC == (int)PB_EPIC && (int)PB_FILES_ILLUSIONS == (int)PB_ILLUSIONS, "the same order");
 
 // The files of a table are there.
 static bool there[GAMES][MOST_TABLES];
@@ -96,7 +100,7 @@ static const setting_t settings[] = {
     {"view", "View", &view, VIEWS, {"Scrolling", "Whole, top left", "Whole, top right"}},
     {"balls", "Balls", &balls, 2, {"Three", "Five"}},
     {"angle", "Table angle (not Dreams)", &angle, 2, {"High", "Low"}},
-    {"scrolling", "Scrolling (Fantasies)", &scrolling, 3, {"Hard", "Medium", "Soft"}},
+    {"scrolling", "Scroll (Fantasies, Illusions)", &scrolling, 3, {"Hard", "Medium", "Soft"}},
     {"lines", "Lines (not Epic)", &high, 2, {"Normal", "350 at 70 Hz"}},
     {"music", "Music in a game", &music_off, 2, {"On", "Off"}},
     {"colour", "Colours (not Epic)", &mono, 2, {"Colour", "Grey"}},
@@ -144,6 +148,7 @@ static void save_settings(void) {
 // table, four times 12 decimal digits, one a byte, then three letters and a
 // zero. Dreams: a file for its four tables, for each four times three
 // letters and six bytes of two digits. Epic: this app's own, as Fantasies.
+// Illusions: for each table its 50 bytes of the game's own record, five scores.
 
 static void highs_path(char* path, size_t size, pb_game_t game, int table) {
     const int n = snprintf(path, size, "%s/", pbp_save_dir());
@@ -151,7 +156,11 @@ static void highs_path(char* path, size_t size, pb_game_t game, int table) {
 }
 
 static bool own_files(pb_game_t game) {  // each table has one
-    return game == PB_FANTASIES || game == PB_EPIC;
+    return game == PB_FANTASIES || game == PB_EPIC || game == PB_ILLUSIONS;
+}
+
+static int score_count(pb_game_t game) {  // of a table
+    return game == PB_ILLUSIONS ? 5 : 4;
 }
 
 typedef struct {
@@ -161,6 +170,9 @@ typedef struct {
 
 // The nth score of a table (from 1). False: not a score
 static bool get_high(pb_game_t game, const uint8_t* file, int table, int n, high_t* out) {
+    if (game == PB_ILLUSIONS) {
+        return ill_get_high(file, n, out->digits, out->name);
+    }
     const uint8_t* const p = own_files(game) ? file + n * 16 : file + (table - 1) * 36 + n * 9;
     bool                 good = true;
     for (int d = 0; d < 12; d++) {
@@ -181,9 +193,10 @@ static bool load_highs(pb_game_t game, int table, uint8_t* out) {
     }
     bool good = fread(out, 1, pb_highs_size(game), f) == pb_highs_size(game);
     fclose(f);
-    for (int i = 0; good && i < (own_files(game) ? 4 : 16); i++) {
+    const int count = score_count(game);
+    for (int i = 0; good && i < (own_files(game) ? count : 4 * count); i++) {
         high_t high;
-        good = get_high(game, out, 1 + i / 4, i % 4, &high);
+        good = get_high(game, out, 1 + i / count, i % count, &high);
     }
     if (!good) {
         pbp_log("a high-score file with other contents: not used");
@@ -348,7 +361,7 @@ static bool highs_menu(int game) {
         text_at(p, (W - 8 * (int)strlen(name)) / 2, 80, name, AMBER);
         uint8_t h[PB_HIGHS_MOST];
         if (load_highs((pb_game_t)game, table + 1, h)) {
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < score_count((pb_game_t)game); i++) {
                 high_t high;
                 get_high((pb_game_t)game, h, table + 1, i, &high);
                 char number[17] = "";
@@ -555,11 +568,16 @@ static int main_menu(int* game, int* players, const char* note) {
 // The sound
 
 static pbp_stats_t stats;
+static pb_game_t   playing;
 
 static void fill(int16_t* samples, int frames) {
     const uint64_t t0 = pbp_micros();
     pbp_audio_lock();
-    pb_machine_sound(samples, frames);
+    if (playing == PB_ILLUSIONS) {
+        ill_sound(samples, frames);
+    } else {
+        pb_machine_sound(samples, frames);
+    }
     pbp_audio_unlock();
     const uint32_t us = (uint32_t)(pbp_micros() - t0);
     stats.mix_us += us;
@@ -572,8 +590,6 @@ void pb_app_stats(pbp_stats_t* out) {
 }
 
 // A table
-
-static pb_game_t playing;
 
 static uint8_t* load_for_game(const char* name, size_t* size) {
     char big[16];  // names in the program are in small letters, those on the CD in capitals
@@ -590,6 +606,16 @@ static void send_key(uint16_t code, bool down) {
         // Fantasies takes these for flippers too; Dreams has one key a side.
         code = code == 0x1D || code == 0x38 ? K_LEFT_FLIPPER : code == 0xE01D || code == 0xE038 ? K_RIGHT_FLIPPER : code;
     }
+    if (playing == PB_ILLUSIONS) {
+        // Enter launches the ball, and Enter of the number pad starts a game.
+        // The Alt keys push the table sideways.
+        code = code == K_DOWN ? K_ENTER : code == K_LEFT ? 0x38 : code == K_RIGHT ? 0xE038 : code;
+        if (code == K_ENTER && ill_no_game()) {
+            code = 0xE01C;
+        }
+        ill_key((uint8_t)((code & 0x7F) | (code >= 0xE000 ? 0x80 : 0)), down);
+        return;
+    }
     if (playing == PB_EPIC && code == K_DOWN) {
         code = 0x1D;  // Ctrl launches the ball and does nothing else. Space also nudges.
     }
@@ -605,6 +631,7 @@ static struct {
     int       lines, head;
     uint32_t  further;
     uint8_t   view;
+    int       pan;
 } shown;
 
 static void draw(void) {
@@ -612,7 +639,16 @@ static void draw(void) {
     const uint64_t  t0 = pbp_micros();
     int             w = shown.lines, h = PB_TABLE_H;
     float           aspect = 1.0f;
-    if (shown.view == VIEW_SCROLL && shown.look.layout.height <= PB_SCREEN_H) {
+    if (playing == PB_ILLUSIONS) {
+        if (shown.view == VIEW_SCROLL) {
+            pb_view_panned(&shown.look, p, shown.pan, &w, &h);
+            aspect = (float)w * 3 / 4 / (float)h;
+        } else {
+            h = ILL_TABLE_W;
+            pb_view_table_of(&shown.look, p, w, h, shown.view == VIEW_TOP_RIGHT ? PB_TOP_RIGHT : PB_TOP_LEFT, shown.head,
+                             shown.further);
+        }
+    } else if (shown.view == VIEW_SCROLL && shown.look.layout.height <= PB_SCREEN_H) {
         pb_view_screen(&shown.look, p, &w, &h);
         // 4:3, as on the monitor
         aspect = h > 0 ? (float)w * 3 / 4 / (float)h : 1.0f;
@@ -633,9 +669,29 @@ static void draw(void) {
 }
 
 static void show(void) {
+    shown.view = view;
+    if (playing == PB_ILLUSIONS) {
+        ill_video_t v;
+        ill_video(&v);
+        if (pb_vga.dac_count != v.dac_count) {
+            pb_vga.dac_count = v.dac_count;
+            memcpy(pb_vga.dac, v.dac, sizeof(pb_vga.dac));
+            for (int i = 0; mono && i < 256; i++) {
+                uint8_t* const c = &pb_vga.dac[i * 3];
+                c[0] = c[1] = c[2] = (uint8_t)((c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8);
+            }
+        }
+        pb_view_take(&shown.look);
+        shown.look.layout = (pb_vga_layout_t){v.width, v.height, v.split, (uint32_t)v.start, ILL_TABLE_W / 4};
+        shown.pan         = v.pan;
+        shown.lines       = ILL_DISPLAY_H + ILL_TABLE_H;
+        shown.head        = ILL_DISPLAY_H;
+        shown.further     = (ILL_TABLE_LINE - ILL_DISPLAY_H) * ILL_TABLE_W / 4;
+        pbp_background(draw);
+        return;
+    }
     pb_view_take(&shown.look);
     shown.lines = pb_machine_table_lines();
-    shown.view  = view;
     pb_machine_table_place(&shown.head, &shown.further);
     if (playing == PB_EPIC) {
         // It draws in a hidden picture and then shows that one, so the machine
@@ -648,7 +704,158 @@ static void show(void) {
 
 typedef enum { TABLE_ENDED, TABLE_LEAVE_APP, TABLE_FAILED } table_result_t;
 
+// The loop around a table: input, the machine, the picture, the wait
+static struct {
+    pb_game_t      game;
+    int            table, rate;
+    uint64_t       next;  // the time of the next frame
+    uint64_t       began, viewed;  // this frame, and what of it went into the picture
+    uint32_t       frame;
+    int            skipped;
+    uint64_t       esc_since;
+    table_result_t result;
+} loop;
+
+static void loop_start(pb_game_t game, int table, int rate) {
+    memset(&loop, 0, sizeof(loop));
+    loop.game  = game;
+    loop.table = table;
+    loop.rate  = rate;
+    loop.next  = pbp_micros();
+}
+
+// Begins a frame. False: the player leaves. The game takes Esc in its demo,
+// before a ball is launched and in a pause, not during a ball. Held for a second
+// it leaves at any time.
+static bool loop_input(void) {
+    const uint32_t pad = pbp_pad();
+    pbp_event_t    ev;
+    while (next_event(&ev, pad, pad_play, sizeof(pad_play) / sizeof(pad_play[0]))) {
+        if (ev.type == PBP_QUIT) {
+            loop.result = TABLE_LEAVE_APP;
+            return false;
+        } else if (ev.code == K_TAB) {
+            if (ev.down) {
+                view = (uint8_t)((view + 1) % VIEWS);
+            }
+        } else {
+            if (ev.code == K_ESC) {
+                loop.esc_since = !ev.down ? 0 : loop.esc_since != 0 ? loop.esc_since : pbp_micros();
+            }
+            send_key(ev.code, ev.down);
+        }
+    }
+    loop.began  = pbp_micros();
+    loop.viewed = 0;
+    return loop.esc_since == 0 || loop.began - loop.esc_since < 1000000;
+}
+
+static void loop_picture(bool drop) {
+    const uint64_t t = pbp_micros();
+    if (drop) {
+        loop.skipped++;
+        stats.skipped++;
+    } else {
+        loop.skipped = 0;
+        show();
+    }
+    loop.viewed += pbp_micros() - t;
+}
+
+// Moves the time of the next frame on. False: it is past already.
+static bool loop_next(void) {
+    const uint32_t rate = (uint32_t)loop.rate, frame = loop.frame;
+    loop.next += (uint64_t)((frame + 1) * 1000000ull / rate - frame * 1000000ull / rate);
+    loop.frame = (frame + 1) % rate;
+    return pbp_micros() <= loop.next;
+}
+
+// Saves the scores, twice a second at most, and waits.
+static void loop_wait(bool last, const uint8_t* (*highs)(void)) {
+    if (loop.frame % 30 == 0 || last) {
+        const uint8_t* const h = highs();
+        if (h != NULL) {
+            save_highs(loop.game, loop.table, h);
+        }
+    }
+    const uint64_t t = pbp_micros();
+    stats.frames++;
+    stats.worst_us = (uint32_t)(t - loop.began) > stats.worst_us ? (uint32_t)(t - loop.began) : stats.worst_us;
+    if (t > loop.next) {
+        stats.late++;
+        if (t - loop.next > 100000) {
+            loop.next = t;  // after a write to the card: do not run after it
+        }
+    } else {
+        pbp_wait_until(loop.next);
+    }
+}
+
+static void background_ends(void) {
+    while (pbp_background_busy()) {
+        pbp_wait_until(pbp_micros() + 500);
+    }
+}
+
+// Illusions has the loop inside, and calls these.
+
+static bool ill_drawn(void) {
+    // As with Epic, only lamps can come a picture early.
+    loop_picture(pbp_background_busy());
+    return true;
+}
+
+static bool ill_frame(void) {
+    background_ends();  // from here on the balls move
+    stats.machine_us += (uint32_t)(pbp_micros() - loop.began - loop.viewed);
+    loop.rate = ill_rate();
+    loop_next();
+    loop_wait(false, ill_highs);
+    return loop_input();
+}
+
+static uint8_t* load_for_illusions(const char* name, size_t* size) {
+    return pb_archive_load(name, size);
+}
+
+static table_result_t play_illusions(int table) {
+    uint8_t highs[PB_HIGHS_MOST];
+    playing = PB_ILLUSIONS;
+    pb_vga_reset(pb_machine_vram());
+    const ill_start_t s = {
+        .table     = table,
+        .rate      = PBP_AUDIO_RATE,
+        .load      = load_for_illusions,
+        .allocate  = pbp_alloc,
+        .pixels    = (uint8_t*)pb_machine_vram(),
+        .drawn     = ill_drawn,
+        .frame     = ill_frame,
+        .lock      = pbp_audio_lock,
+        .unlock    = pbp_audio_unlock,
+        .log       = pbp_log,
+        .balls     = balls,
+        .angle     = angle,
+        .scrolling = scrolling,
+        .music_off = music_off,
+        .high      = high,
+        .highs     = load_highs(PB_ILLUSIONS, table, highs) ? highs : NULL,
+    };
+    pbp_log(games[PB_ILLUSIONS].tables[table - 1]);
+    const uint8_t was = view;
+    loop_start(PB_ILLUSIONS, table, 60);
+    loop.began                = loop.next;
+    const ill_result_t result = ill_play(&s);
+    background_ends();
+    if (view != was) {
+        save_settings();
+    }
+    return result == ILL_FAILED ? TABLE_FAILED : loop.result;
+}
+
 static table_result_t play(pb_game_t game, int table, int players) {
+    if (game == PB_ILLUSIONS) {
+        return play_illusions(table);
+    }
     char       name[24];
     pb_start_t s = {.game    = game,
                     .table   = table,
@@ -686,80 +893,28 @@ static table_result_t play(pb_game_t game, int table, int players) {
     table_result_t result = TABLE_FAILED;
     if (program != NULL && (module != NULL || game != PB_FANTASIES) && pb_machine_start(&s)) {
         pbp_log(games[game].tables[table - 1]);
-        result                = TABLE_ENDED;
-        const uint8_t was     = view;
-        const int     rate    = pb_machine_rate();
-        uint64_t      next    = pbp_micros();
-        uint32_t      frame   = 0;
-        int           skipped = 0;
-        // The game takes Esc in its demo, before a ball is launched and in a
-        // pause, not during a ball. Held for a second it leaves at any time.
-        uint64_t      esc_since = 0;
-        for (bool on = true; on && result == TABLE_ENDED;) {
-            const uint32_t pad = pbp_pad();
-            pbp_event_t    ev;
-            while (next_event(&ev, pad, pad_play, sizeof(pad_play) / sizeof(pad_play[0]))) {
-                if (ev.type == PBP_QUIT) {
-                    result = TABLE_LEAVE_APP;
-                    break;
-                } else if (ev.code == K_TAB) {
-                    if (ev.down) {
-                        view = (uint8_t)((view + 1) % VIEWS);
-                    }
-                } else {
-                    if (ev.code == K_ESC) {
-                        esc_since = !ev.down ? 0 : esc_since != 0 ? esc_since : pbp_micros();
-                    }
-                    send_key(ev.code, ev.down);
-                }
-            }
-            const uint64_t t0   = pbp_micros();
-            const bool     held = esc_since != 0 && t0 - esc_since >= 1000000;
-            on                  = pb_machine_frame() && !held;
-            const uint64_t t1 = pbp_micros();
+        const uint8_t was = view;
+        loop_start(game, table, pb_machine_rate());
+        for (bool on = true; on;) {
+            const bool stay = loop_input();
+            on              = pb_machine_frame() && stay;
+            const uint64_t t = pbp_micros();
             pb_counts_t    c;
             pb_machine_counts(&c);
             stats.instructions += c.instructions;
-            stats.machine_us += (uint32_t)(t1 - t0);
-
-            // The next frame's time. A picture is left out when it is past
-            // already; the table itself never skips.
-            next += (uint64_t)((frame + 1) * 1000000ull / (uint32_t)rate - frame * 1000000ull / (uint32_t)rate);
-            frame = (frame + 1) % (uint32_t)rate;
-            const bool drop = game == PB_EPIC ? pbp_background_busy() : t1 > next && skipped < 3;
-            if (drop) {
-                skipped++;
-                stats.skipped++;
-            } else {
-                skipped = 0;
-                show();
-            }
-            // Twice a second is enough, and before the end
-            if (frame % 30 == 0 || !on || result != TABLE_ENDED) {
-                const uint8_t* h = pb_machine_highs();
-                if (h != NULL) {
-                    save_highs(game, table, h);
-                }
-            }
-            const uint64_t t2 = pbp_micros();
-            stats.frames++;
-            stats.worst_us = (uint32_t)(t2 - t0) > stats.worst_us ? (uint32_t)(t2 - t0) : stats.worst_us;
-            if (t2 > next) {
-                stats.late++;
-                if (t2 - next > 100000) {
-                    next = t2;  // after a write to the card: do not run after it
-                }
-            } else {
-                pbp_wait_until(next);
-            }
+            stats.machine_us += (uint32_t)(t - loop.began);
+            // A picture is left out when it is late already; the table itself
+            // never skips.
+            const bool late = !loop_next();
+            loop_picture(game == PB_EPIC ? pbp_background_busy() : late && loop.skipped < 3);
+            loop_wait(!on, pb_machine_highs);
         }
+        result = loop.result;
         if (view != was) {
             save_settings();
         }
     }
-    while (pbp_background_busy()) {
-        pbp_wait_until(pbp_micros() + 1000);
-    }
+    background_ends();
     uint32_t   scores[PB_EPIC_PLAYERS];
     const bool scored = result == TABLE_ENDED && pb_machine_scores(scores);
     pb_machine_end();  // the sound no longer reads the module
@@ -777,6 +932,11 @@ static void look_for_files(void) {
         const pb_files_t set = (pb_files_t)g;
         for (int i = 0; i < games[g].count; i++) {
             char program[24], module[24];
+            if (g == PB_ILLUSIONS) {
+                snprintf(program, sizeof(program), "SOURCE/T%03d.BPC", i + 1);
+                there[g][i] = pb_archive_has("ILLUSION.386") && pb_archive_has(program);
+                continue;
+            }
             if (g == PB_FANTASIES) {
                 snprintf(program, sizeof(program), "TABLE%d.PRG", i + 1);
                 snprintf(module, sizeof(module), "TABLE%d.MOD", i + 1);

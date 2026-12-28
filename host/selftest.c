@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "cpu_addr_space.h"
+#include "pb_archive.h"
 #include "pb_files.h"
 #include "pb_epic_sound.h"
 #include "pb_machine.h"
@@ -267,6 +268,25 @@ static void views(void) {
     CHECK(first > PB_TABLE_W * PB_TABLE_H / 2);
 }
 
+static void archive(void) {
+    // Damaged data must end, inside the buffers (the sanitizers look).
+    static uint8_t in[3000], out[20000];
+    uint32_t       r = 1;
+    for (int round = 0; round < 300; round++) {
+        for (size_t i = 0; i < sizeof(in); i++) {
+            r     = r * 1664525 + 1013904223;
+            in[i] = (uint8_t)(r >> (round % 3 == 0 ? 24 : 30));
+        }
+        pb_archive_unpack(in, (size_t)round * 10, out, sizeof(out));
+    }
+    CHECK(!pb_archive_unpack(in, 4, out, sizeof(out)));
+    // Zeros are the first code of the dictionary, a byte 0, again and again.
+    memset(in, 0, sizeof(in));
+    memset(out, 1, sizeof(out));
+    CHECK(pb_archive_unpack(in, sizeof(in), out, 1000));
+    CHECK(out[0] == 0 && out[999] == 0 && out[1000] == 1);
+}
+
 static void music(void) {
     static int16_t block[2 * 44100];
     CHECK(!pb_music_load(mod, 100));
@@ -331,6 +351,7 @@ int main(int argc, char** argv) {
     make_module();
     pb_music_init(44100);
     CHECK(pb_machine_init(pbp_alloc));
+    archive();
     music();
     machine();
     no_frame_lost();

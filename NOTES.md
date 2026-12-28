@@ -23,6 +23,48 @@
 | Tasks | game on core 0; sound, input and display on core 1 | as in the sibling ports |
 | Menu | our own | `INTRO.PRG` is a program of its own |
 
+## Pinball Illusions
+
+| What | Choice | Why |
+|---|---|---|
+| Engine | the tables of `pinball-illusions-native` (Go, 66ea378, MIT), translated to C++ by `tools/go2cpp` | a 386 with a DOS extender is too slow here (SCOUT.md), and Go has no port for the P4 |
+| Around it | `engine.cpp`, by hand: memory, the extender's services, video registers, frames | the Go one is for a PC with a window |
+| Start | the table itself; no intro, no menu, no options screen of the game | this app has a menu |
+| Music | the modules, not the CD's tracks | the same pieces, and no 40 MB of OGG |
+| Files | the app unpacks `ILLUSION.EXE` or the CD image itself | one file to copy |
+| Leaving | the callbacks of a frame return false and `longjmp` goes back to `ill_play()` | the game's loops are deep inside; the lists of the C++ side are in a chain and are freed after it |
+| Letters of a name | also with the flippers, then Enter or space | a gamepad has no letters |
+| Speed of the balls | counted in frames, as in the others | 60 Hz with 240 lines, 70 Hz with 350 |
+
+`components/illusions/gen` is made by `tools/go2cpp/translate.sh <clone>`: do not edit
+it. The translator prints each place where C++ may do calls in another order than Go;
+all of them were looked at. `illhost` and `pbapp` (host/) run it on a PC; with
+`-DSANITIZE=ON` each access to a list is checked.
+
+Compared with the Go program on 2026-12-28 (`tools/go2cpp/compare.go` and
+`illhost trace=<seed>`): keys by chance, and for each frame hashes of the video
+memory, the colours and the sound. In 120,000 frames of each table, a third of
+them with 350 lines and a new game every 1000 frames, all of them were the same.
+The one part that differs on purpose is the choice of letters with the flippers.
+Not compared with the original DOS program.
+
+On the badge on 2026-12-28 (45bb7b7, a TEST=1 build, by script, without sound):
+
+| | Pictures a second | Core 0, core 1 idle | Late |
+|---|---|---|---|
+| four tables, scrolling | 60 | | |
+| four tables, whole | 60 | 80%, 20 to 36% | 0 |
+| Law 'n Justice, Extreme Sports, 350 lines | 70 | | |
+
+A table loads in less than 2 seconds. Free: 262 KB of internal RAM and 24 MB of PSRAM at least; 12 of
+the 16 KB of the game's stack are never used. In the whole view the conversion takes
+9 to 12 ms on core 1 and the longest frame was 16.5 of 16.7 ms: little is left there.
+Not tried there: the sound (volume 0), the flippers by hand, name entry, a gamepad,
+and ILLUSION.EXE or the CD image in place of the unpacked files.
+
+In the same slot Epic's Excalibur, Crash and Burn, Magic, Enigma, Pangaea, Space Journey and
+African Safari ran on the badge for the first time: about 60 in play, no crash.
+
 ## Game files
 
 Fantasies, in `/sd/pinball`: these eight, or `game.gog` of the GOG release (SHA-256
@@ -246,3 +288,12 @@ Stones N Bones and Party Land of Fantasies, at 60.
   correlation with interpolation off. That found played-out samples that a
   note without a sample number must start again. Source: `pb_music.c`. Badge:
   no. Belongs: audio.md.
+- An engine in Go can come over by machine: a translator of 1000-odd lines on top of
+  `go/types` gave C++ that was the same as the Go program in every frame, in one
+  night. Compare hashes of picture, colours and sound for each frame with keys by
+  chance, and start new games all the time: with one game a run, the first check
+  saw mostly the demo. Source: `tools/go2cpp`, `illhost trace=`. Badge: yes.
+  Belongs: choosing.md, diagnostics.md.
+- An app that starts at full volume cannot be tested by script at night. Give the
+  test build volume 0 and a save folder of its own. Source: `TEST=1` in the
+  Makefile. Badge: yes. Belongs: playtest.md, shared-badge.md.

@@ -145,6 +145,10 @@ than Fantasies.
 
 ## Pinball Illusions: estimate only
 
+This was before the Go port `pinball-illusions-native` was found. The app has a
+translation of that port now, and no 386: see NOTES.md. The estimate stays here for
+the DOSBox port.
+
 It is a 32-bit program under the pMAX extender, so this app cannot run it. The
 DOSBox port's 386 recompiler (t386) is the engine to try.
 
