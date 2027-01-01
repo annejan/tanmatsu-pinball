@@ -17,7 +17,7 @@ different: its tables are native code, which works with the data of the game.
 
 One of the games is enough. The menu shows what is on the card.
 
-**Status:** version 0.3.0. It runs on the badge: Fantasies and Epic Pinball at
+**Status:** version 0.3.1. It runs on the badge: Fantasies and Epic Pinball at
 about 60 pictures a second, Dreams at 60 to 70, Illusions at 60, and at 70 with 350
 lines. Scripts and a person played it there; some of the tables, seven of Epic
 Pinball's among them, have run by script only. Tell us what does not work.
@@ -75,7 +75,7 @@ High scores and settings go into `/pinball/save`.
 | Tab | change the view |
 | Esc, held for a second | leave the table |
 | Flippers, then Space | choose a letter for the high scores, in Dreams and Illusions |
-| Volume keys | volume |
+| Volume keys | volume; the game starts at the launcher's |
 | Power button | leave the app |
 
 | USB gamepad | Does |

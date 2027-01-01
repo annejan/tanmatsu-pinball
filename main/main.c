@@ -29,6 +29,7 @@
 #include "pax_fonts.h"
 #include "pax_gfx.h"
 #include "pax_text.h"
+#include "tpk_audio.h"
 #include "tpk_crashlog.h"
 #include "tpk_heartbeat.h"
 #include "tpk_sdlog.h"
@@ -185,5 +186,13 @@ void app_main(void) {
 
     show_screen("Loading...", "Power button: leave the game");
     tpk_sdlog_flush();
+    // The volume that the player set in the launcher: the game saves none of
+    // its own. Here and not in the game's task, because it reads the flash
+    // chip, which a task with its stack in PSRAM must not do.
+#if PB_TEST
+    tpk_audio_set_volume(0);  // a script may run at night
+#else
+    tpk_audio_set_volume(tpk_audio_launcher_volume());
+#endif
     pb_tanmatsu_start(fatal_message);
 }

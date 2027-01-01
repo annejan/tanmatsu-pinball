@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- With a Stadia controller each trigger also did what the other one does:
+  both flippers went up together. Each trigger works its own flipper now.
+- A gamepad with twelve numbered buttons, such as a Logitech F310 with its switch
+  at D, had its buttons in the wrong places. They are right now.
+- The game starts at the volume that is set in the launcher, and no longer at
+  the loudest. That can be a lot softer than before. The volume keys change it
+  as before.
+
 ## 0.3.0
 
 - Pinball Illusions: its four tables as native code, from pinball-illusions-native.

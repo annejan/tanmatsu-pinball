@@ -42,11 +42,6 @@ _Static_assert(TPK_AUDIO_SAMPLE_RATE == PBP_AUDIO_RATE, "set CONFIG_TPK_AUDIO_SA
 static const char TAG[] = "pinball";
 
 #define GAME_STACK       (16 * 1024)  // in internal RAM
-#if PB_TEST
-#define START_VOLUME     0     // a script may run at night
-#else
-#define START_VOLUME     100   // the scale is in decibels: 60 is hardly heard
-#endif
 #define LEAVE_TIMEOUT_MS 3000  // how long the game gets to stop after the power button
 
 static pb_fatal_fn  show_error;
@@ -430,7 +425,6 @@ uint32_t pbp_pad(void) {
 }
 
 bool pbp_audio_start(pbp_audio_fill_t fill) {
-    tpk_audio_set_volume(START_VOLUME);
     return tpk_audio_start(fill) == ESP_OK;
 }
 
